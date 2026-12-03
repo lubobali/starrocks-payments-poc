@@ -17,3 +17,10 @@ data/
 
 # OS
 .DS_Store
+
+# Private conference notes and slide photos
+docs/research/
+slides/
+*.jpeg
+*.jpg
+*.heic
