@@ -1,0 +1,19 @@
+# Private interview notes: stay on this Mac only
+PLAN.md
+RESEARCH.md
+*.pdf
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Data and secrets
+data/
+*.parquet
+.env
+.env.*
+!.env.example
+
+# OS
+.DS_Store
