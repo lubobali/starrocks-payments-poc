@@ -1,0 +1,6 @@
+# Secret scan rules. Keep useDefault = true: without it a custom config replaces
+# every built-in rule with none, and the scan can never fail.
+title = "PennyPerfect StarRocks PoC"
+
+[extend]
+useDefault = true

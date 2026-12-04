@@ -1,0 +1,25 @@
+# Quality gate: runs on every commit. A commit is blocked if any hook fails.
+# Pattern reused from MissionCopilot-AI. Same commands will run in CI (v2).
+#:schema https://www.schemastore.org/prek.json
+
+[[repos]]
+repo = "builtin"
+hooks = [
+    { id = "trailing-whitespace" },
+    { id = "end-of-file-fixer" },
+    { id = "check-merge-conflict" },
+    { id = "check-toml" },
+    { id = "check-yaml" },
+    { id = "detect-private-key" },
+    # Data files (Parquet, CSV dumps) must never land in git.
+    { id = "check-added-large-files", args = ["--maxkb=512"] },
+]
+
+[[repos]]
+repo = "local"
+hooks = [
+    # Secrets: scan exactly what is being committed. --redact keeps the secret out of the output.
+    { id = "gitleaks", name = "gitleaks (secret scan)", entry = "gitleaks git --staged --redact --no-banner", language = "system", pass_filenames = false },
+    { id = "ruff-check", name = "ruff lint (incl. security rules)", entry = "uv run ruff check .", language = "system", pass_filenames = false, types = ["python"] },
+    { id = "ruff-format", name = "ruff format", entry = "uv run ruff format --check .", language = "system", pass_filenames = false, types = ["python"] },
+]

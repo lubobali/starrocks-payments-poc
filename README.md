@@ -20,6 +20,27 @@ dashboards time out, and we want an AI assistant so 300 agents can ask 'what did
 
 The data is fictional, but it is handled as if it were real and confidential: the same controls a payments customer would demand.
 
+## Development setup
+Needs [uv](https://docs.astral.sh/uv/), [prek](https://prek.j178.dev/) and [gitleaks](https://github.com/gitleaks/gitleaks).
+
+```bash
+uv sync            # Python environment from the lockfile
+prek install       # quality gate on every commit: secret scan, file checks, lint
+cp .env.example .env   # fill in locally; .env is git-ignored
+```
+
+Every commit is scanned for secrets first. A commit with a password or API key in it is blocked.
+See [SECURITY.md](SECURITY.md).
+
+| Folder | What is in it |
+|---|---|
+| `sql/` | StarRocks tables, materialized views, roles, secure views |
+| `generator/` | Fictional payments data generator (source of truth for the money) |
+| `mcp_server/` | Our own MCP server for the AI agent: fixed, read-only tools |
+| `scripts/` | Start and stop StarRocks, load data, run checks |
+| `tests/` | Tests |
+| `docs/` | Money rules, data classification, decisions |
+
 ## Status
-Iteration 0, starting. The work is planned as agile iterations on the project board (issues and milestones in this repo).
+Iteration 0: repo layout and secret scan done (0.1). The work is planned as agile iterations on the project board (issues and milestones in this repo).
 The results table, architecture diagram and go-live report will be added here as the iterations finish.

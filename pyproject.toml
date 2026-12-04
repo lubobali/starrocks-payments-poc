@@ -1,0 +1,28 @@
+[project]
+name = "pennyperfect-starrocks"
+version = "0.1.0"
+description = "PennyPerfect Payments onboarding onto StarRocks: fictional data, money rules, secure AI agent"
+requires-python = ">=3.12, <3.15"
+dependencies = []
+
+[tool.uv]
+# One uv everywhere (Mac now, CI in v2).
+required-version = "==0.13.6"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "S"]  # S = bandit security rules
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]  # assert is fine in tests
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
