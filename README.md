@@ -20,7 +20,7 @@ dashboards time out, and we want an AI assistant so 300 agents can ask 'what did
 
 The data is fictional, but it is handled as if it were real and confidential: the same controls a payments customer would demand.
 
-Onboarding documents: [sales handoff](docs/onboarding/handoff.md) (profile, success criteria and how each is measured, deployment decision) and [onboarding plan](docs/onboarding/plan.md) (phases, risks, assumptions, out of scope).
+Onboarding documents: [sales handoff](docs/onboarding/handoff.md) (profile, success criteria and how each is measured, deployment decision) and [onboarding plan](docs/onboarding/plan.md) (6-week timeline, what we need from the customer, risks). Our own build plan is the project board..
 
 ## Development setup
 Needs [uv](https://docs.astral.sh/uv/), [prek](https://prek.j178.dev/) and [gitleaks](https://github.com/gitleaks/gitleaks).

@@ -1,49 +1,80 @@
 # Onboarding plan: PennyPerfect Payments
 
-> Fictional customer. Built from the [sales handoff](handoff.md). The work is tracked as cards on the
-> project board; each phase below is one iteration.
+> Fictional customer. This is the plan we share with PennyPerfect after the kickoff call, built from
+> the [sales handoff](handoff.md). How the work is tracked on our side is at the bottom.
 
-## Phases
-Built like a building: each phase stands on the ones below it. **v1** is the core job plus basic
-security; **v2** adds deep security, AI security agents, S3 and stretch work.
+## Goal
+Take PennyPerfect from signed deal to production on StarRocks in **6 weeks**, meeting the 5 success
+criteria agreed at kickoff: fast residual reports, 100 agents at once, fresh data, totals right to the
+cent, and agents who see only their own data.
 
-| Phase | What it delivers | v1 cards | v2 cards |
-|---|---|---|---|
-| 0 Foundations | Repo with a secret scan on every commit; StarRocks running and locked down | 0.1, 0.2 | full CI |
-| 1 Handoff and security design | This plan, the architecture, data classification and card-data rules | 1.1, 1.2, 1.3 | 1.4 threat model |
-| 2 Data onboarding | Money rules spec, generator, star schema and bulk load, live stream | 2.1, 2.2, 2.4 | 2.3 Iceberg on S3 |
-| 3 Correct and secure data | Materialized views, roles and per-agent row access, reconcile to the cent | 3.1, 3.2, 3.3 | |
-| 4 Secure AI agent | Business views, fixed tools, our own MCP server, number check | 4.1, 4.2 | 4.0 research, 4.3 attack set |
-| 5 Prove it | Benchmark against success criteria 1 and 2, through the secured path | 5.1 | |
-| 6 AI security agents | Watcher and red-team agents | | 6.1, 6.2, 6.3 |
-| 7 Operate | Health check, a "slow Monday" support ticket | 7.1, 7.2 | 7.3 incident drill, 7.4 runbook |
-| 8 Go-live | Product feedback, go-live report, video | 8.1, 8.2, 8.3 | |
-| 9 Stretch | | | 9.1 JDBC Postgres, 9.2 shared-data, 9.3 Superset |
+## Timeline
+
+| Week | What happens | What PennyPerfect gets at the end of the week |
+|---|---|---|
+| 1 | Kickoff, design and lockdown | StarRocks running in your AWS account, locked down; architecture and data classification signed off; money rules written down for your finance lead to approve |
+| 2 | Load your data | 18 months of history loaded into a star schema; new transactions arriving live, within 5 minutes |
+| 3 | Make it correct and secure | Fast residual and commission reports; every agent sees only their own merchants and earnings; totals checked against your source to the cent |
+| 4 | AI assistant for agents | Agents ask "what did I earn this month?" in plain English; the database does the math, the AI only reads the result; every question logged |
+| 5 | Prove it and hand over | Benchmark against the success criteria; health check; your team trained on the first support cases |
+| 6 | Go-live | Go-live report with results for every criterion, open items and our recommendation; production cut-over |
+
+Each week ends with a short demo and a sign-off from your side before the next week starts.
+
+## What we need from you
+- **Week 1:** answers to the [open questions](handoff.md#open-questions-for-the-kickoff-call), sign-off
+  on the money rules by your finance lead, and an AWS contact who can approve access.
+- **Week 2:** sample files from each of the 3 processors and access to the transaction stream.
+- **Week 3:** your security lead reviews the agent access rules.
+- **Week 5:** 3 to 5 agents to try the AI assistant before go-live.
+- **Week 6:** the owner of each success criterion signs it off.
+
+## After go-live (phase 2)
+Agreed as next steps, not part of the 6 weeks:
+- A full threat model and a measured attack test against the AI assistant.
+- AI security agents: one watches the access logs for strange behaviour, one attacks the assistant on a schedule to make sure it still holds.
+- Your Iceberg data lake on S3 queried directly from StarRocks.
+- Dashboards for finance (Superset).
+- An incident drill and a runbook for your team.
 
 ## Risks
-| Risk | What could happen | Mitigation | Card |
-|---|---|---|---|
-| Data volume on a laptop | 1.1B rows do not fit in 6 GB | Load a scaled set, report row count and hardware next to every number | 2.2, 5.1 |
-| Primary Key memory | Primary Key tables keep an index; a big one uses a lot of memory | Keep the key small; check memory after load | 2.2 |
-| Wrong month for late events | Routine Load uses the cluster timezone (default Asia/Shanghai), so events near midnight land in the wrong day or month | Set the load timezone to UTC; test events at 23:59 on month-end | 2.4 |
-| Money logic drift | SQL and the spec slowly disagree | Build the money logic twice (Python and SQL) and reconcile to the cent on every run | 2.1, 3.3 |
-| No native row-level security in open-source StarRocks | An agent sees another agent's data | Secure views filtered by the logged-in user; tests per agent; per-agent views add up to the company total | 3.2, 3.3 |
-| AI agent leaks data or invents numbers | Wrong earnings shown, or another agent's data | Our own MCP server with fixed read-only tools; SQL does the math; the number check blocks any number not in the tool output | 4.1, 4.2 |
-| Official StarRocks MCP server | It defaults to root, one shared account, and has open security issues | Do not use it for agents; build our own small server | 4.2 |
-| Materialized view not used | Queries miss the MV and stay slow | Check rewrite with EXPLAIN; keep MVs fresh | 3.1 |
-| JDBC catalog is Beta | Postgres connection breaks | Stretch only; copy dimensions on a schedule if used | 9.1 (v2) |
+| Risk | What could happen | How we handle it |
+|---|---|---|
+| Wrong month for late transactions | The stream loader uses Asia/Shanghai time by default, so payments near midnight land in the wrong day or month | Set the loader to UTC; test transactions at 23:59 on the last day of the month |
+| Money logic drift | Reports slowly disagree with your finance rules | Money rules written once and approved by finance; the logic is built twice and the two are compared to the cent on every run |
+| Agents see each other's data | Open-source StarRocks has no built-in row-level security | Secure views filtered by the logged-in agent, tested for every agent; all agents' views must add up to the company total |
+| AI assistant gives wrong numbers or leaks data | Wrong earnings shown, or another agent's data | The assistant can only call fixed, read-only reports; SQL does the math; any number not in the report result is blocked |
+| Memory on large tables | The main transaction table keeps an index in memory | Keep its key small; check memory after the full load |
+| Reports miss the fast path | A report does not use its materialized view and stays slow | Check every report's plan; keep the views fresh |
 
-## Assumptions (until the kickoff questions are answered)
-- Month-end cut-off is **UTC midnight**.
-- Money is stored in **integer cents or DECIMAL**, never floats; rounding happens per transaction, never on totals.
-- The 3 processors' data arrives as files for history and as a stream for new transactions.
-- Agents log in as themselves; each agent sees only their own merchants and earnings.
-- No full card numbers or CVV are ever received or stored: only a token, the last 4 digits, brand and BIN.
+## Assumptions (until the open questions are answered)
+- The month closes at **UTC midnight**.
+- Money is kept in exact cents, never in floating-point numbers; rounding happens per transaction, never on totals.
+- History arrives as files, new transactions as a stream.
+- Each agent logs in as themselves and sees only their own merchants and earnings.
+- No full card numbers or CVV are ever sent to us or stored: only a token, the last 4 digits, the brand and the BIN.
 - 18 months of history is required.
 
-## Out of scope for this PoC
-- A real AWS deployment (v1 uses no AWS; v2 adds one S3 bucket only).
-- Multi-node clusters and high availability (sized on paper, not built).
-- Billing, contracts and pricing.
-- Real merchants, real card data or real processor rates: everything is fictional.
-- A custom web app. The demo uses Claude Desktop with our MCP server, plus terminal proofs.
+## Not included
+- Billing, contracts and pricing (handled by sales).
+- Changes to your Postgres system or your processors' feeds.
+- A custom web application for agents (the assistant runs in Claude Desktop).
+
+---
+
+## About this PoC (for reviewers)
+- PennyPerfect is fictional. StarRocks runs on a Mac that stands in for their AWS account, in
+  shared-nothing mode; production would use shared-data (see the [handoff](handoff.md#deployment-decision)).
+  No AWS is used in the first version.
+- Our build is tracked as cards on the project board, in iterations that match the weeks above. The
+  first version covers weeks 1 to 6; "after go-live" is the second version.
+
+| Week | Cards |
+|---|---|
+| 1 | 0.1, 0.2, 1.1, 1.2, 1.3, 2.1 |
+| 2 | 2.2, 2.4 |
+| 3 | 3.1, 3.2, 3.3 |
+| 4 | 4.1, 4.2 |
+| 5 | 5.1, 7.1, 7.2 |
+| 6 | 8.1, 8.2, 8.3 |
+| After go-live | 1.4, 2.3, 4.0, 4.3, 6.1, 6.2, 6.3, 7.3, 7.4, 9.1, 9.2, 9.3 |
