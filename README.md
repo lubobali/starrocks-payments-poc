@@ -22,6 +22,45 @@ The data is fictional, but it is handled as if it were real and confidential: th
 
 Onboarding documents: [sales handoff](docs/onboarding/handoff.md) (profile, success criteria and how each is measured, deployment decision) and [onboarding plan](docs/onboarding/plan.md) (6-week timeline, what we need from the customer, risks). Our own build plan is the project board..
 
+## Architecture
+Solid = first version, dashed = after go-live. Full page with the step-by-step flow of one AI question:
+[docs/architecture.md](docs/architecture.md).
+
+```mermaid
+flowchart LR
+    subgraph SRC["Data sources"]
+        F["Processor files<br/>Parquet, 18 months of history"]
+        K["Redpanda stream<br/>new transactions, Kafka protocol"]
+        I["S3 Iceberg lake"]:::later
+        PG["Postgres<br/>merchants and agents"]:::later
+    end
+
+    subgraph ACCT["PennyPerfect's AWS account (BYOC) · in this PoC: a Mac"]
+        subgraph SR["StarRocks 4.1.8 · 1 FE + 1 BE"]
+            RAW["Raw tables<br/>Primary Key fact table + dimensions"]
+            MV["Materialized views<br/>residuals, commissions"]
+            SV["Secure views<br/>each agent sees only own rows"]
+            AUD["Audit log<br/>every query, every user"]
+        end
+        MCP["Our MCP server<br/>fixed read-only tools<br/>one database user per agent"]
+        SUP["Superset dashboards<br/>for finance"]:::later
+    end
+
+    AI["Chat app + Claude<br/>agent asks in plain English"]
+
+    F -->|"INSERT … FROM FILES()"| RAW
+    K -->|"Routine Load, timezone UTC"| RAW
+    I -.->|"Iceberg catalog"| MV
+    PG -.->|"JDBC catalog"| RAW
+    RAW --> MV --> SV
+    SV -->|"every query logged"| AUD
+    SV -->|"SQL as that agent's read-only user"| MCP
+    MCP <-->|"tool call / result"| AI
+    SV -.-> SUP
+
+    classDef later stroke-dasharray: 6 4,color:#777
+```
+
 ## Development setup
 Needs [uv](https://docs.astral.sh/uv/), [prek](https://prek.j178.dev/) and [gitleaks](https://github.com/gitleaks/gitleaks).
 
@@ -64,5 +103,5 @@ Locked down from the first minute:
 - Apps and the AI agent will never use root: they get their own read-only users (card 3.2).
 
 ## Status
-Iteration 0 done: repo layout and secret scan (0.1), StarRocks running and locked down (0.2). Iteration 1: sales handoff and plan done (1.1). The work is planned as agile iterations on the project board (issues and milestones in this repo).
+Iteration 0 done: repo layout and secret scan (0.1), StarRocks running and locked down (0.2). Iteration 1: sales handoff and plan (1.1), architecture (1.2). The work is planned as agile iterations on the project board (issues and milestones in this repo).
 The results table, architecture diagram and go-live report will be added here as the iterations finish.
