@@ -41,6 +41,26 @@ See [SECURITY.md](SECURITY.md).
 | `tests/` | Tests |
 | `docs/` | Money rules, data classification, decisions |
 
+## Run StarRocks locally
+StarRocks **4.1.8** (`starrocks/allin1-ubuntu:4.1.8`, pinned by digest in `compose.yaml`), one FE and one BE
+in Docker. The Mac stands in for PennyPerfect's own cloud account. Docker needs at least 4 GB of memory.
+
+```bash
+make up         # start and wait until the FE and BE are alive
+make lockdown   # first run only: strong root password into .env, proves an empty password is refused
+make sql        # SQL prompt (mysql client inside the container)
+make status     # container, ports, FE/BE health
+make down       # stop (data is kept)
+```
+
+Locked down from the first minute:
+- The official quick start leaves root with an empty password. `make lockdown` sets a strong random one, kept only
+  in `.env` (git-ignored, mode 600), and checks that an empty password is refused.
+- The password is passed to the client by environment variable name, so it never appears on a command line,
+  in `ps` or in shell history.
+- Ports 9030 (SQL), 8030 (FE HTTP) and 8040 (BE HTTP) listen on 127.0.0.1 only.
+- Apps and the AI agent will never use root: they get their own read-only users (card 3.2).
+
 ## Status
-Iteration 0: repo layout and secret scan done (0.1). The work is planned as agile iterations on the project board (issues and milestones in this repo).
+Iteration 0 done: repo layout and secret scan (0.1), StarRocks running and locked down (0.2). The work is planned as agile iterations on the project board (issues and milestones in this repo).
 The results table, architecture diagram and go-live report will be added here as the iterations finish.

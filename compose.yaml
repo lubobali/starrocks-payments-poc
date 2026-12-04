@@ -1,0 +1,15 @@
+# StarRocks for PennyPerfect: one FE + one BE in a single container (official all-in-one image).
+# Pinned by tag AND digest, so the image cannot change under us.
+# Ports are bound to 127.0.0.1 only: nothing outside this Mac can reach the database.
+name: pennyperfect
+
+services:
+  starrocks:
+    image: starrocks/allin1-ubuntu:4.1.8@sha256:9e529a11d3cfa878cf95b025376bb7cce06db56a9e3854537a33a52c7af568a4
+    container_name: pennyperfect-sr
+    ports:
+      - "127.0.0.1:9030:9030"   # SQL (MySQL protocol)
+      - "127.0.0.1:8030:8030"   # FE HTTP (Stream Load, web UI)
+      - "127.0.0.1:8040:8040"   # BE HTTP
+    mem_limit: 6g
+    restart: unless-stopped
