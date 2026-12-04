@@ -1,6 +1,8 @@
 # StarRocks for PennyPerfect: one FE + one BE in a single container (official all-in-one image).
 # Pinned by tag AND digest, so the image cannot change under us.
 # Ports are bound to 127.0.0.1 only: nothing outside this Mac can reach the database.
+# FE metadata and BE storage live in named volumes, so the data and the root password survive
+# a container re-create. The generated data is mounted read-only for INSERT ... FROM FILES().
 name: pennyperfect
 
 services:
@@ -11,5 +13,21 @@ services:
       - "127.0.0.1:9030:9030"   # SQL (MySQL protocol)
       - "127.0.0.1:8030:8030"   # FE HTTP (Stream Load, web UI)
       - "127.0.0.1:8040:8040"   # BE HTTP
+    volumes:
+      - fe-meta:/data/deploy/starrocks/fe/meta
+      - be-storage:/data/deploy/starrocks/be/storage
+      - ./data:/mnt/pennyperfect:ro
+      # Memory split for a shared FE + BE container (docs/table-design.md): FE heap 1.5 GB, BE 3.5 GB.
+      - ./config/starrocks/fe.conf:/data/deploy/starrocks/fe/conf/fe.conf:ro
+      - ./config/starrocks/be.conf:/data/deploy/starrocks/be/conf/be.conf:ro
+    environment:
+      # The image's start-up helper logs in to the FE as root to register the BE. Once root has a
+      # password it must get it here, or it shuts the container down every ~25 s (found in 2.2).
+      # Read from .env by `make up` (scripts/up.sh); empty only for the very first start.
+      MYSQL_PWD: ${STARROCKS_ROOT_PASSWORD:-}
     mem_limit: 6g
     restart: unless-stopped
+
+volumes:
+  fe-meta:
+  be-storage:

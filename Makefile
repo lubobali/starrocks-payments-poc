@@ -1,9 +1,8 @@
 # PennyPerfect StarRocks: local stand-in for the customer's own cloud account.
-.PHONY: up down status sql lockdown version data-sample data-day
+.PHONY: up down status sql lockdown version data-sample data-day schema load
 
-up:        ## start StarRocks and wait until FE and BE are alive
-	docker compose up -d
-	scripts/wait_healthy.sh
+up:        ## start StarRocks (first start also locks it down) and wait until FE and BE are alive
+	scripts/up.sh
 
 down:      ## stop StarRocks (data is kept)
 	docker compose stop
@@ -28,3 +27,12 @@ data-sample:  ## small data set for tests and hand checks: 10 merchants, Oct-Nov
 
 data-day:     ## one full day at real size: 5,000 merchants, ~2M transactions
 	uv run python -m generator.cli --merchants 5000 --agents 300 --start 2026-10-01 --days 1 --out data/day
+
+schema:       ## create the database and tables (safe to re-run)
+	scripts/apply_sql.sh
+
+load:         ## replace the loaded data with data/$(SET), then verify it: make load SET=sample
+	scripts/reset_data.sh
+	scripts/load.sh $(SET)
+	uv run python scripts/verify_load.py $(SET)
+	uv run python scripts/check_schema_classification.py

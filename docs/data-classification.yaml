@@ -84,6 +84,19 @@ tables:
       percent_bps: confidential
       fixed_cents: confidential
 
+  dim_date:
+    description: Calendar (UTC), built in SQL. No customer data.
+    retention: kept
+    columns:
+      date_key: public
+      year: public
+      month: public
+      month_key: public
+      day_of_month: public
+      day_of_week: public
+      is_weekend: public
+      is_month_end: public
+
   processor_residuals:
     description: Monthly residual each processor reports, per merchant (to reconcile against).
     retention: 18 months, by monthly partition

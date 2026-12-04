@@ -20,6 +20,7 @@ select = ["E", "F", "I", "B", "S"]  # S = bandit security rules
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S311", "S603"]  # asserts, seeded test data, fixed subprocess args
+"scripts/**" = ["S603", "S608"]  # fixed commands; SQL built only from fixed internal table names
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

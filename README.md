@@ -99,13 +99,23 @@ Output (in `data/`, git-ignored): dimension tables, one Parquet file per day of 
 fees are always calculated from the rate tables), the processors' monthly residual statements, and control
 totals for reconciliation. Card fields are a random token, last 4, brand and 6-digit BIN only.
 
+## Load into StarRocks
+```bash
+make schema                 # database and tables (safe to re-run)
+make data-sample            # or generate a bigger set with generator.cli
+make load SET=sample        # empty the tables, load with INSERT ... FROM FILES(), verify to the cent
+```
+Loaded and verified on this Mac: **130.8M transactions** (Oct-Nov 2026, 5,000 merchants), 11 GB in
+StarRocks. An agent's monthly question runs in **0.05 s** warm; a full scan of all rows by processor in
+0.82 s. Table design, memory findings and timings: [docs/table-design.md](docs/table-design.md).
+
 ## Run StarRocks locally
 StarRocks **4.1.8** (`starrocks/allin1-ubuntu:4.1.8`, pinned by digest in `compose.yaml`), one FE and one BE
 in Docker. The Mac stands in for PennyPerfect's own cloud account. Docker needs at least 4 GB of memory.
 
 ```bash
-make up         # start and wait until the FE and BE are alive
-make lockdown   # first run only: strong root password into .env, proves an empty password is refused
+make up         # start; on a brand-new cluster it also locks root down, then restarts
+make lockdown   # (run by make up on first start) strong root password into .env, proves empty is refused
 make sql        # SQL prompt (mysql client inside the container)
 make status     # container, ports, FE/BE health
 make down       # stop (data is kept)
@@ -120,5 +130,5 @@ Locked down from the first minute:
 - Apps and the AI agent will never use root: they get their own read-only users (card 3.2).
 
 ## Status
-Iteration 0 done: repo layout and secret scan (0.1), StarRocks running and locked down (0.2). Iteration 1: sales handoff and plan (1.1), architecture (1.2), data classification and card-data rules (1.3). Iteration 2: money rules and data generator (2.1). The work is planned as agile iterations on the project board (issues and milestones in this repo).
+Iteration 0 done: repo layout and secret scan (0.1), StarRocks running and locked down (0.2). Iteration 1: sales handoff and plan (1.1), architecture (1.2), data classification and card-data rules (1.3). Iteration 2: money rules and data generator (2.1), star schema and bulk load (2.2). The work is planned as agile iterations on the project board (issues and milestones in this repo).
 The results table, architecture diagram and go-live report will be added here as the iterations finish.
