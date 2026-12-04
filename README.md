@@ -13,7 +13,7 @@ dashboards time out, and we want an AI assistant so 300 agents can ask 'what did
 
 ## Success criteria (agreed at kickoff)
 1. Residual report over 12 months < 1 second
-2. 100 concurrent agent queries, p95 < 1 second
+2. 300 AI agent sessions at once, p95 < 1 second, while live data keeps loading
 3. Live data fresh within 5 minutes
 4. Totals reconcile to the cent against the source
 5. Security: no agent (human or AI) sees another agent's data, no full card numbers stored, every access audited, zero silent successes in prompt-injection tests

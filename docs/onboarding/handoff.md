@@ -32,7 +32,7 @@ Each criterion has a test and a card that proves it. Nothing counts as done on o
 | # | Criterion | How it is measured | Proved in |
 |---|---|---|---|
 | 1 | Residual report over 12 months **< 1 second** | Same report SQL, timed 10 runs, median and worst, through the secured path | 3.1 (materialized views), measured in 5.1 |
-| 2 | 100 concurrent agent queries, **p95 < 1 second** | Load test: 100 agent users at once, each running their own queries | 5.1 |
+| 2 | 300 AI agent sessions at once, **p95 < 1 second**, while live data keeps loading | Load test: 300 agent sessions at once, each as its own read-only user, fixed-tool queries plus varied ad-hoc queries, with the stream running; resource group keeps finance's report fast | 5.1 |
 | 3 | Live data fresh **within 5 minutes** | Time from an event entering the stream to being visible in a query | 2.4 (Routine Load) |
 | 4 | Totals reconcile **to the cent** | StarRocks totals vs the generator's control totals, by month, processor, merchant and agent: difference = 0 | 2.1 (money rules), 3.3 (reconcile) |
 | 5 | **Security:** no agent (human or AI) sees another agent's data; no full card numbers stored; every access audited; zero silent successes in prompt-injection tests | Row-access tests per agent; scan for card numbers; audit log query; attack test set | 1.3, 3.2, 4.2 (v1); 4.3 (v2) |

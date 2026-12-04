@@ -5,7 +5,7 @@
 
 ## Goal
 Take PennyPerfect from signed deal to production on StarRocks in **6 weeks**, meeting the 5 success
-criteria agreed at kickoff: fast residual reports, 100 agents at once, fresh data, totals right to the
+criteria agreed at kickoff: fast residual reports, 300 AI agent sessions at once on live data, fresh data, totals right to the
 cent, and agents who see only their own data.
 
 ## Timeline
@@ -16,7 +16,7 @@ cent, and agents who see only their own data.
 | 2 | Load your data | 18 months of history loaded into a star schema; new transactions arriving live, within 5 minutes |
 | 3 | Make it correct and secure | Fast residual and commission reports; every agent sees only their own merchants and earnings; totals checked against your source to the cent |
 | 4 | AI assistant for agents | Agents ask "what did I earn this month?" in plain English; the database does the math, the AI only reads the result; every question logged |
-| 5 | Prove it and hand over | Benchmark against the success criteria; health check; your team trained on the first support cases |
+| 5 | Prove it and hand over | Benchmark against the success criteria, including 300 AI agent sessions at once while data streams in; health check; your team trained on the first support cases |
 | 6 | Go-live | Go-live report with results for every criterion, open items and our recommendation; production cut-over |
 
 Each week ends with a short demo and a sign-off from your side before the next week starts.
