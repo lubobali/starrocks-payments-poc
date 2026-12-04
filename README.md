@@ -20,6 +20,8 @@ dashboards time out, and we want an AI assistant so 300 agents can ask 'what did
 
 The data is fictional, but it is handled as if it were real and confidential: the same controls a payments customer would demand.
 
+Onboarding documents: [sales handoff](docs/onboarding/handoff.md) (profile, success criteria and how each is measured, deployment decision) and [onboarding plan](docs/onboarding/plan.md) (phases, risks, assumptions, out of scope).
+
 ## Development setup
 Needs [uv](https://docs.astral.sh/uv/), [prek](https://prek.j178.dev/) and [gitleaks](https://github.com/gitleaks/gitleaks).
 
@@ -62,5 +64,5 @@ Locked down from the first minute:
 - Apps and the AI agent will never use root: they get their own read-only users (card 3.2).
 
 ## Status
-Iteration 0 done: repo layout and secret scan (0.1), StarRocks running and locked down (0.2). The work is planned as agile iterations on the project board (issues and milestones in this repo).
+Iteration 0 done: repo layout and secret scan (0.1), StarRocks running and locked down (0.2). Iteration 1: sales handoff and plan done (1.1). The work is planned as agile iterations on the project board (issues and milestones in this repo).
 The results table, architecture diagram and go-live report will be added here as the iterations finish.
