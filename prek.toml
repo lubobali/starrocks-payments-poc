@@ -20,6 +20,9 @@ repo = "local"
 hooks = [
     # Secrets: scan exactly what is being committed. --redact keeps the secret out of the output.
     { id = "gitleaks", name = "gitleaks (secret scan)", entry = "gitleaks git --staged --redact --no-banner", language = "system", pass_filenames = false },
+    # Card data: block any full card number (brand range + Luhn). Rules in docs/data-classification.md.
+    { id = "no-card-numbers", name = "no card numbers (PAN guard)", entry = "python3 scripts/check_no_card_numbers.py", language = "system", types = ["text"] },
+    { id = "pytest", name = "pytest", entry = "uv run pytest -q", language = "system", pass_filenames = false, files = "^(tests/|scripts/|docs/data-classification.yaml|generator/|mcp_server/)" },
     { id = "ruff-check", name = "ruff lint (incl. security rules)", entry = "uv run ruff check .", language = "system", pass_filenames = false, types = ["python"] },
     { id = "ruff-format", name = "ruff format", entry = "uv run ruff format --check .", language = "system", pass_filenames = false, types = ["python"] },
 ]

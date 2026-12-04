@@ -19,7 +19,8 @@ were real payments data.
 
 ## Card data rules
 No full card numbers and no CVV, anywhere: only a token, the last 4 digits, the card brand and the
-BIN. The full rules and the data classification are in the data classification card (1.3).
+BIN. The full rules are in [docs/data-classification.md](docs/data-classification.md), and every commit is
+checked for card numbers (a prek hook blocks any Luhn-valid card number).
 
 ## Supported versions
 Only the latest commit on `main` is supported.

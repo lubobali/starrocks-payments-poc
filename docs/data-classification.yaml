@@ -1,0 +1,109 @@
+# Data classification: source of truth for every planned table and column.
+# Rules for each class are in docs/data-classification.md. Table and column names are the plan;
+# card 2.2 checks the live StarRocks schema against this file, and card 2.1 checks the generator.
+#
+# card_data: true  -> a card field. Never sent to the AI model, never in logs, even if its class allows it.
+
+classes: [public, internal, confidential, restricted]
+
+tables:
+  fact_transactions:
+    description: One row per card transaction (sale, refund, chargeback).
+    retention: 18 months, by daily partition
+    columns:
+      txn_id: internal
+      txn_ts: internal
+      txn_date: internal
+      merchant_id: internal
+      processor_id: internal
+      agent_id: internal
+      txn_type: internal
+      currency: internal
+      amount_cents: confidential
+      merchant_fee_cents: confidential
+      processor_cost_cents: confidential
+      card_token: {class: confidential, card_data: true}
+      card_last4: {class: confidential, card_data: true}
+      card_brand: {class: internal, card_data: true}
+      card_bin: {class: confidential, card_data: true}
+
+  dim_merchant:
+    description: The merchants PennyPerfect signed up.
+    retention: while active, then 18 months after closing
+    columns:
+      merchant_id: internal
+      merchant_name: confidential
+      mcc: internal
+      city: internal
+      state: internal
+      agent_id: internal
+      pricing_plan_id: internal
+      signup_date: internal
+      status: internal
+      bank_account_token: restricted
+      bank_account_last4: restricted
+
+  dim_agent:
+    description: The sales agents who bring in merchants.
+    retention: while active, then 18 months after leaving
+    columns:
+      agent_id: internal
+      agent_name: confidential
+      agent_email: confidential
+      db_user: internal
+      commission_split_bps: confidential
+      status: internal
+
+  dim_processor:
+    description: The 3 card processors (fictional).
+    retention: kept
+    columns:
+      processor_id: public
+      processor_name: public
+
+  dim_pricing_plan:
+    description: What merchants pay per transaction.
+    retention: kept, versioned
+    columns:
+      pricing_plan_id: internal
+      plan_name: internal
+      percent_bps: confidential
+      fixed_fee_cents: confidential
+      valid_from: internal
+
+  processor_residuals:
+    description: Monthly residual each processor reports, per merchant (to reconcile against).
+    retention: 18 months, by monthly partition
+    columns:
+      statement_month: internal
+      processor_id: internal
+      merchant_id: internal
+      residual_cents: confidential
+
+  mcp_call_log:
+    description: Our MCP server's log of every AI tool call (two identities).
+    retention: 18 months
+    columns:
+      call_id: internal
+      call_ts: internal
+      person_db_user: internal
+      ai_agent_name: internal
+      ai_agent_version: internal
+      tool_name: internal
+      tool_version: internal
+      tool_params: internal
+      result_row_count: internal
+      outcome: internal
+
+  starrocks_audit_log:
+    description: StarRocks audit log loaded into a table (AuditLoader). Holds full SQL text.
+    retention: 18 months
+    columns:
+      query_id: internal
+      event_ts: internal
+      db_user: internal
+      client_ip: internal
+      state: internal
+      query_time_ms: internal
+      scan_rows: internal
+      stmt: confidential

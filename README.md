@@ -20,6 +20,8 @@ dashboards time out, and we want an AI assistant so 300 agents can ask 'what did
 
 The data is fictional, but it is handled as if it were real and confidential: the same controls a payments customer would demand.
 
+Security documents: [data classification and card-data rules](docs/data-classification.md), [ADR 0001](docs/adr/0001-card-data.md), [SECURITY.md](SECURITY.md).
+
 Onboarding documents: [sales handoff](docs/onboarding/handoff.md) (profile, success criteria and how each is measured, deployment decision) and [onboarding plan](docs/onboarding/plan.md) (6-week timeline, what we need from the customer, risks). Our own build plan is the project board..
 
 ## Architecture
@@ -103,5 +105,5 @@ Locked down from the first minute:
 - Apps and the AI agent will never use root: they get their own read-only users (card 3.2).
 
 ## Status
-Iteration 0 done: repo layout and secret scan (0.1), StarRocks running and locked down (0.2). Iteration 1: sales handoff and plan (1.1), architecture (1.2). The work is planned as agile iterations on the project board (issues and milestones in this repo).
+Iteration 0 done: repo layout and secret scan (0.1), StarRocks running and locked down (0.2). Iteration 1: sales handoff and plan (1.1), architecture (1.2), data classification and card-data rules (1.3). The work is planned as agile iterations on the project board (issues and milestones in this repo).
 The results table, architecture diagram and go-live report will be added here as the iterations finish.

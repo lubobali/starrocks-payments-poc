@@ -16,7 +16,7 @@ line-length = 100
 select = ["E", "F", "I", "B", "S"]  # S = bandit security rules
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101"]  # assert is fine in tests
+"tests/**" = ["S101", "S311", "S603"]  # asserts, seeded test data, fixed subprocess args
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -24,5 +24,6 @@ testpaths = ["tests"]
 [dependency-groups]
 dev = [
     "pytest>=9.2.0",
+    "pyyaml>=6.0.4",
     "ruff>=0.17.6",
 ]
