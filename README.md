@@ -84,6 +84,21 @@ See [SECURITY.md](SECURITY.md).
 | `tests/` | Tests |
 | `docs/` | Money rules, data classification, decisions |
 
+## Fictional data and money rules
+Money is defined once in [docs/money-rules.md](docs/money-rules.md) (formulas, rounding, worked examples) and
+built twice: in Python (`generator/`, the source of truth) and in SQL in StarRocks; reconciliation proves they
+agree to the cent. All money is integer cents; every rounding is half away from zero, the same as StarRocks
+`round()` (tested live), because Python's default `round()` would be a cent off on exact halves.
+
+```bash
+make data-sample   # 10 merchants, Oct-Nov 2026, ~13K rows: for tests and hand checks
+make data-day      # one day at real size: 5,000 merchants, ~2M transactions (about 4 seconds)
+```
+
+Output (in `data/`, git-ignored): dimension tables, one Parquet file per day of transactions (amounts only;
+fees are always calculated from the rate tables), the processors' monthly residual statements, and control
+totals for reconciliation. Card fields are a random token, last 4, brand and 6-digit BIN only.
+
 ## Run StarRocks locally
 StarRocks **4.1.8** (`starrocks/allin1-ubuntu:4.1.8`, pinned by digest in `compose.yaml`), one FE and one BE
 in Docker. The Mac stands in for PennyPerfect's own cloud account. Docker needs at least 4 GB of memory.
@@ -105,5 +120,5 @@ Locked down from the first minute:
 - Apps and the AI agent will never use root: they get their own read-only users (card 3.2).
 
 ## Status
-Iteration 0 done: repo layout and secret scan (0.1), StarRocks running and locked down (0.2). Iteration 1: sales handoff and plan (1.1), architecture (1.2), data classification and card-data rules (1.3). The work is planned as agile iterations on the project board (issues and milestones in this repo).
+Iteration 0 done: repo layout and secret scan (0.1), StarRocks running and locked down (0.2). Iteration 1: sales handoff and plan (1.1), architecture (1.2), data classification and card-data rules (1.3). Iteration 2: money rules and data generator (2.1). The work is planned as agile iterations on the project board (issues and milestones in this repo).
 The results table, architecture diagram and go-live report will be added here as the iterations finish.

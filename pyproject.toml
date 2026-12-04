@@ -3,7 +3,10 @@ name = "pennyperfect-starrocks"
 version = "0.1.0"
 description = "PennyPerfect Payments onboarding onto StarRocks: fictional data, money rules, secure AI agent"
 requires-python = ">=3.12, <3.15"
-dependencies = []
+dependencies = [
+    "numpy>=2.5.5",
+    "pyarrow>=26.0.1",
+]
 
 [tool.uv]
 # One uv everywhere (Mac now, CI in v2).
@@ -20,6 +23,7 @@ select = ["E", "F", "I", "B", "S"]  # S = bandit security rules
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 
 [dependency-groups]
 dev = [
