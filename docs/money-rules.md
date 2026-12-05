@@ -37,8 +37,24 @@ Totals (per agent, per month, per company) are **sums of already-rounded lines, 
 | `0.125` to 2 places | depends on float | **0.13** |
 
 So Python's `round()` and `//` are never used on money; a test fails if they appear in the generator
-outside the helper. In SQL, money is never divided as BIGINT / INT (that gives DOUBLE): it is cast to
-DECIMAL first, and `sql_mode` includes `ERROR_IF_OVERFLOW` so an overflow is an error, not a silent NULL.
+outside the helper. In SQL, money is never divided with `/` (BIGINT / INT gives DOUBLE). The SQL helper is
+integer-only and was tested equal to the Python one on 981 cases, including every exact half (card 3.1):
+```sql
+CASE WHEN n >= 0 THEN (n * 2 + d) DIV (d * 2) ELSE -((-n * 2 + d) DIV (d * 2)) END
+```
+Not `sign(n) * ...`: `sign()` returns FLOAT in StarRocks, which would turn money into floating point.
+
+**Overflow (corrected in 3.1).** An earlier version of this page said `sql_mode` `ERROR_IF_OVERFLOW` turns
+an overflow into an error. Tested on 4.1.8: it covers DECIMAL only. **BIGINT arithmetic wraps silently**
+(`9223372036854775807 * 2 = -2`, with or without that mode). So we keep every product far below the
+BIGINT limit (9.2 × 10^18) and check the inputs:
+
+| Product | Bound on the input | Largest product |
+|---|---|---|
+| amount × bps (fees, cost) | \|amount\| ≤ 10^9 cents ($10M per transaction), bps ≤ 10,000 | 2 × 10^13 |
+| net × share, residual × split | \|net\| ≤ 10^12 cents per merchant-month | 2 × 10^16 |
+
+`scripts/verify_money.py` fails if loaded data passes these bounds (largest amount today: $5,000).
 
 ## Rate tables (fictional)
 

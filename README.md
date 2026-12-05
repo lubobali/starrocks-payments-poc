@@ -109,6 +109,18 @@ Loaded and verified on this Mac: **130.8M transactions** (Oct-Nov 2026, 5,000 me
 StarRocks. An agent's monthly question runs in **0.05 s** warm; a full scan of all rows by processor in
 0.82 s. Table design, memory findings and timings: [docs/table-design.md](docs/table-design.md).
 
+## Residual and commission report (materialized views)
+```bash
+make data-history && make load-append SET=history   # 10 older months, same merchants (12 in total)
+make schema                                          # also creates the two money MVs
+make report                                          # 12-month residual report
+make money-check                                     # SQL money = Python money, to the cent
+```
+On this Mac, over **293.8M transactions**: the 12-month residual report runs in **0.05 s** (median;
+0.12 s worst), against 8.7 s straight from the raw table and 40 minutes on the customer's Postgres.
+**60,000 merchant-months × 9 amounts match the Python money rules with 0 differences.** Design, rounding
+traps found, refresh and rewrite evidence: [docs/reports.md](docs/reports.md).
+
 ## Live stream (Redpanda → Routine Load)
 ```bash
 make stream-start           # topic pp.transactions + Routine Load job (safe to re-run)
@@ -143,5 +155,5 @@ Locked down from the first minute:
 - Apps and the AI agent will never use root: they get their own read-only users (card 3.2).
 
 ## Status
-Iteration 0 done: repo layout and secret scan (0.1), StarRocks running and locked down (0.2). Iteration 1: sales handoff and plan (1.1), architecture (1.2), data classification and card-data rules (1.3). Iteration 2: money rules and data generator (2.1), star schema and bulk load (2.2), live stream with Routine Load (2.4). The work is planned as agile iterations on the project board (issues and milestones in this repo).
+Iteration 0 done: repo layout and secret scan (0.1), StarRocks running and locked down (0.2). Iteration 1: sales handoff and plan (1.1), architecture (1.2), data classification and card-data rules (1.3). Iteration 2: money rules and data generator (2.1), star schema and bulk load (2.2), live stream with Routine Load (2.4). Iteration 3: residual and commission MVs (3.1). The work is planned as agile iterations on the project board (issues and milestones in this repo).
 The results table, architecture diagram and go-live report will be added here as the iterations finish.

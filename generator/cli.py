@@ -61,12 +61,19 @@ def generate(
     per_merchant_day: float = 400.0,
     seed: int = 42,
     statement_errors: int = 0,
+    first_id: int = 1,
+    dims_start: date | None = None,
 ) -> dict:
-    """Write the data set to `out` and return its summary. Same arguments -> same files."""
+    """Write the data set to `out` and return its summary. Same arguments -> same files.
+
+    first_id: first txn_id, so a second set (older history) never reuses ids of the first.
+    dims_start: the date the dimensions are built for (default: start). Give two sets the same
+    dims_start and seed and they get identical merchants, agents and card pool.
+    """
     t0 = time.perf_counter()
     out = Path(out)
     rng = np.random.default_rng(seed)
-    dims = make_dims(merchants, agents, start, rng)
+    dims = make_dims(merchants, agents, dims_start or start, rng)
     cards = make_card_pool(max(1000, merchants * 40), rng)
     for name, table in dims.tables.items():
         _write(table, out / f"{name}.parquet")
@@ -74,7 +81,7 @@ def generate(
     end = start + timedelta(days=days - 1)
     pending: dict[date, list[Rows]] = {}
     totals = MonthTotals(merchants)
-    next_id, n_rows, dropped = 1, 0, 0
+    next_id, n_rows, dropped = first_id, 0, 0
 
     for i in range(days):
         d = start + timedelta(days=i)
@@ -139,6 +146,8 @@ def generate(
             "per_merchant_day": per_merchant_day,
             "seed": seed,
             "statement_errors": statement_errors,
+            "first_id": first_id,
+            "dims_start": (dims_start or start).isoformat(),
         },
         "rows": {
             "transactions": n_rows,
@@ -172,6 +181,13 @@ def main() -> None:
         default=0,
         help="inject this many short payments into the processor statements",
     )
+    p.add_argument("--first-id", type=int, default=1, help="first txn_id (history sets)")
+    p.add_argument(
+        "--dims-start",
+        type=date.fromisoformat,
+        default=None,
+        help="build dimensions for this date (default --start); same value = same merchants",
+    )
     p.add_argument("--out", type=Path, required=True)
     a = p.parse_args()
     s = generate(
@@ -183,6 +199,8 @@ def main() -> None:
         a.per_merchant_day,
         a.seed,
         a.statement_errors,
+        a.first_id,
+        a.dims_start,
     )
     print(json.dumps({k: s[k] for k in ("params", "rows", "seconds", "rows_per_second")}, indent=2))
 

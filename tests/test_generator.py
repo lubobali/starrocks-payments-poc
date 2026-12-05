@@ -242,3 +242,22 @@ def test_summary_written(out):
     s = json.loads((out / "summary.json").read_text())
     assert s["params"]["seed"] == 7
     assert s["rows"]["transactions"] == read_all_txns(out).num_rows
+
+
+def test_history_set_first_id_and_same_dimensions(tmp_path):
+    """An older history set: ids start where we say, dimensions identical to the main set."""
+    main, hist = tmp_path / "main", tmp_path / "hist"
+    generate(out=main, **dict(SAMPLE, days=3))
+    generate(
+        out=hist,
+        **dict(SAMPLE, start=date(2026, 6, 1), days=3),
+        first_id=500_000,
+        dims_start=SAMPLE["start"],
+    )
+    ids = read_all_txns(hist)["txn_id"]
+    assert pc.min(ids).as_py() == 500_000
+    for name in ["dim_merchant", "dim_agent", "dim_pricing_plan", "dim_processor"]:
+        assert pq.read_table(main / f"{name}.parquet").equals(
+            pq.read_table(hist / f"{name}.parquet")
+        )
+    assert pc.max(read_all_txns(hist)["txn_date"]).as_py() < SAMPLE["start"]

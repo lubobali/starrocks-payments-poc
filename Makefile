@@ -1,5 +1,5 @@
 # PennyPerfect StarRocks: local stand-in for the customer's own cloud account.
-.PHONY: up down status sql lockdown version data-sample data-day schema load stream-start stream stream-check freshness
+.PHONY: up down status sql lockdown version data-sample data-day schema load load-append data-history stream-start stream stream-check freshness money-check report
 
 up:        ## start StarRocks (first start also locks it down) and wait until FE and BE are alive
 	scripts/up.sh
@@ -37,6 +37,14 @@ load:         ## replace the loaded data with data/$(SET), then verify it: make 
 	uv run python scripts/verify_load.py $(SET)
 	uv run python scripts/check_schema_classification.py
 
+data-history: ## 10 months of older history at 25% volume, same merchants (for the 12-month report)
+	uv run python -m generator.cli --merchants 5000 --agents 300 --start 2025-12-01 --days 304 \
+	  --per-merchant-day 100 --seed 42 --first-id 200000000 --dims-start 2026-10-01 --out data/history
+
+load-append:  ## add data/$(SET) next to the loaded data (nothing emptied), then verify it
+	scripts/load_append.sh $(SET)
+	uv run python scripts/verify_load.py $(SET)
+
 stream-start: ## create the topic and the Routine Load job (safe to re-run)
 	scripts/stream_start.sh
 
@@ -48,3 +56,11 @@ stream-check: ## no silent loss: sent = loaded + rejected + waiting
 
 freshness:    ## time from "sent" to "queryable" (run while make stream is running)
 	uv run python scripts/freshness.py
+
+money-check:  ## SQL money = Python money: rounding helper, E1-E8 through the MVs, every merchant-month
+	uv run python scripts/test_div_round_sql.py
+	uv run python scripts/test_money_sql.py
+	uv run python scripts/verify_money.py full history
+
+report:       ## the 12-month residual report (success criterion 1)
+	scripts/sr_sql.sh < sql/reports/residual_12m_by_processor.sql
