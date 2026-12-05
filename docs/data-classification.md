@@ -75,6 +75,7 @@ Why these choices:
 | `processor_residuals` | 18 months | monthly partitions dropped |
 | `dim_merchant`, `dim_agent` | while active, then 18 months | delete by key (Primary Key tables) |
 | `mcp_call_log`, `starrocks_audit_log` | 18 months | partitions dropped |
+| Redpanda topic `pp.transactions` (same fields as `fact_transactions`) | 7 days | topic retention (`retention.ms`); also how long a paused load can wait |
 | `dim_processor`, `dim_pricing_plan` | kept (pricing versioned) | not removed |
 
 A merchant's request to delete their data = delete their rows by `merchant_id` in every table, then

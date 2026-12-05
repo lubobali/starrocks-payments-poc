@@ -109,6 +109,19 @@ Loaded and verified on this Mac: **130.8M transactions** (Oct-Nov 2026, 5,000 me
 StarRocks. An agent's monthly question runs in **0.05 s** warm; a full scan of all rows by processor in
 0.82 s. Table design, memory findings and timings: [docs/table-design.md](docs/table-design.md).
 
+## Live stream (Redpanda → Routine Load)
+```bash
+make stream-start           # topic pp.transactions + Routine Load job (safe to re-run)
+make stream                 # live sales and refunds, ~25 a second for 60 s
+make freshness              # in a second terminal: "sent" to "queryable", p50 / p95 / worst
+make stream-check           # no silent loss: sent = loaded + rejected + waiting
+```
+Measured on this Mac: new transactions are queryable in **14.5 s (p50), 29.7 s (p95)**; target 5 minutes.
+It kept up with 10x the normal rate. Testing found three silent-data problems, and each is now
+guarded: a text amount `"12.50"` loaded as 12 cents, cut-off messages counted nowhere, and a job that
+freezes its creator's time zone. Design and results: [ADR 0002](docs/adr/0002-live-stream.md). What to
+do when the job pauses: [runbook](docs/runbook.md).
+
 ## Run StarRocks locally
 StarRocks **4.1.8** (`starrocks/allin1-ubuntu:4.1.8`, pinned by digest in `compose.yaml`), one FE and one BE
 in Docker. The Mac stands in for PennyPerfect's own cloud account. Docker needs at least 4 GB of memory.
@@ -130,5 +143,5 @@ Locked down from the first minute:
 - Apps and the AI agent will never use root: they get their own read-only users (card 3.2).
 
 ## Status
-Iteration 0 done: repo layout and secret scan (0.1), StarRocks running and locked down (0.2). Iteration 1: sales handoff and plan (1.1), architecture (1.2), data classification and card-data rules (1.3). Iteration 2: money rules and data generator (2.1), star schema and bulk load (2.2). The work is planned as agile iterations on the project board (issues and milestones in this repo).
+Iteration 0 done: repo layout and secret scan (0.1), StarRocks running and locked down (0.2). Iteration 1: sales handoff and plan (1.1), architecture (1.2), data classification and card-data rules (1.3). Iteration 2: money rules and data generator (2.1), star schema and bulk load (2.2), live stream with Routine Load (2.4). The work is planned as agile iterations on the project board (issues and milestones in this repo).
 The results table, architecture diagram and go-live report will be added here as the iterations finish.

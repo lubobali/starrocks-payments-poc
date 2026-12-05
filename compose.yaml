@@ -28,6 +28,28 @@ services:
     mem_limit: 6g
     restart: unless-stopped
 
+  redpanda:
+    # Kafka-compatible stream for live transactions (card 2.4). Community Edition, one broker.
+    image: docker.redpanda.com/redpandadata/redpanda:v26.3.1@sha256:260532f70fd840bf2159106bd4ef900f199c1f5ca2a23cb362642320513b90f5
+    container_name: pennyperfect-redpanda
+    command:
+      - redpanda
+      - start
+      - --mode=dev-container
+      - --smp=1
+      - --memory=1G
+      # internal: StarRocks on the Compose network. external: the producer on this Mac.
+      - --kafka-addr=internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr=internal://redpanda:9092,external://127.0.0.1:19092
+      - --default-log-level=warn
+    ports:
+      - "127.0.0.1:19092:19092"   # Kafka API for the producer on this Mac only
+    volumes:
+      - redpanda-data:/var/lib/redpanda/data
+    mem_limit: 1536m
+    restart: unless-stopped
+
 volumes:
   fe-meta:
   be-storage:
+  redpanda-data:
