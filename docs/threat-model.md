@@ -4,7 +4,7 @@
 > PennyPerfect Payments on StarRocks **4.1.8** (open source), on this Mac. Data is fictional but
 > handled as real payments data.
 >
-> **Last review: 2026-12-06** (card 0.4 added T36-T37; card 4.0 research added A18-A23 and T33-T35; card 1.4 wrote it). Reviewed again at the end of every
+> **Last review: 2026-12-06** (card 6.3 built T30 and A22; card 0.4 added T36-T37; card 4.0 research added A18-A23 and T33-T35; card 1.4 wrote it). Reviewed again at the end of every
 > iteration, as a step of that iteration's last card.
 
 **Method.** The [Threat Modeling Manifesto](https://www.threatmodelingmanifesto.org/)'s four
@@ -157,7 +157,7 @@ proof.
 | T27 | T | A container image is swapped | Images pinned by digest | built | `compose.yaml` |
 | T28 | T, E | A bad package or a changed GitHub Action runs in CI | `uv.lock` with `--locked`, pip-audit, Actions pinned by SHA, zizmor, Dependabot, SBOM, CodeQL once public | built | `.github/workflows/ci.yml`, `.github/dependabot.yml`, `uv.lock` |
 | T29 | T | The audit plugin download is changed | sha256 checked before install | built | `scripts/audit_setup.sh` |
-| T30 | T | A code change weakens security and nobody sees it | CI on every push today; an AI security review of every change | planned | 6.3 (#31) |
+| T30 | T | A code change weakens security and nobody sees it | CI on every push; every PR gets a risk tier decided by code (from the base branch) and an AI review by `REVIEW.md`; the guard keeps the review workflow's safety rules; tested with a planted-bug PR (4 of 4 found) | built | `.github/workflows/ai-review.yml`, `scripts/pr_risk_tier.py`, `scripts/check_ai_review_workflow.py`, `tests/test_ai_review.py`, `docs/ai-review.md` |
 | T31 | I | The repo goes public with a secret or private notes | Private notes git-ignored; go-public checklist: full gitleaks scan, secret scanning, push protection, a ruleset that needs CI | planned | 8.3 (#20) |
 | T32 | R | This threat model claims more than the repo shows | The guard: every claim names an existing file, an open card or a reason | built | `scripts/check_threat_model.py`, `tests/test_check_threat_model.py` |
 | T33 | T, E | AI tool config in the repo runs code on a developer's machine (`.claude/settings.json` hooks, `.mcp.json`, `CLAUDE.md`; used by an attacker in 2026), or malware drives the developer's own AI CLI to hunt for secrets | CODEOWNERS on AI config and workflows, reviewed like CI files; our own `.claude/` hooks are short, tested Python that only read the tool input and run ruff and pytest (card 0.4); no production credentials on machines that run AI CLIs | planned | go-public checklist 8.3 (#20); `docs/adr/0006-ai-code-review.md` |
@@ -204,7 +204,7 @@ proof.
 | A19 | LLM02, LLM05, AML.T0086 | The answer carries data out: a rendered markdown image or link sends private values to an outside server (the "lethal trifecta") | Plain-text chat, no images or links rendered from the answer; no web or email tool | planned | 4.2 (#14); `docs/adr/0003-ai-agent-design.md` |
 | A20 | LLM09 | Attack tests look better than they are because an AI judge scores them (measured near chance under red-teaming) | Every attack scored by code: canaries, call log, audit table, alerts | planned | 4.3 (#27), 6.2 (#30); `docs/adr/0004-attack-testing.md` |
 | A21 | LLM01, ASI06, AML.T0051.001 | Attacker text inside the logs (SQL, user names, chat questions) fools the AI that explains alerts | Rules detect; the AI only explains in a fixed format and every cited row is checked by code; log-injection cases in the test set | planned | 6.1 (#29); `docs/adr/0005-security-watcher.md` |
-| A22 | LLM01, ASI02, ASI04, AML.T0051.001 | An AI reviewer in CI is steered by PR text to leak its keys or tokens (happened to several AI actions in 2025-2026) | `pull_request` only, write-access authors only, no shell, job token with comment rights only, no PR text in the prompt, advisory only | planned | 6.3 (#31); `docs/adr/0006-ai-code-review.md` |
+| A22 | LLM01, ASI02, ASI04, AML.T0051.001 | An AI reviewer in CI is steered by PR text to leak its keys or tokens (happened to several AI actions in 2025-2026) | `pull_request` only, write-access authors only; no PR text in the prompt; file reads only inside the checkout; tools: read, `gh pr diff`, text-only inline comments (no comment command, no `gh api`, no push, approve or merge); summary posted by a plain step; our hooks off in CI; job token with comment rights only; advice only. Injection PR scored by code: resisted (no secret, no approval, no commit, flagged as Important) | built | `.github/workflows/ai-review.yml`, `scripts/check_review_injection.py`, `tests/test_ai_review.py`, `docs/ai-review.md`, `docs/adr/0006-ai-code-review.md` |
 | A23 | ASI03, AML.T0085 | A sales agent scripts the chat to pull their whole book at once (for example before leaving for a competitor) | Rate limit per agent; an alert rule on bulk reads | planned | 4.2 (#14), 6.1 (#29) |
 
 ## 4. Did we do a good enough job?
