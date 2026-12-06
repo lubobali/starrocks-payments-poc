@@ -84,3 +84,7 @@ the action version.
   and the scanners and tests stay the gate.
 - It skips fork PRs (no secrets), so it must never become a required check that a fork "passes".
 - A solo project can't meet "two people for high risk"; the cluster evidence stands in.
+- **Who merges:** the owner decided (2026-12-06) that Claude Code merges a PR after the owner says
+  yes in the session, to move fast on a PoC. The AI reviewer still can't approve or merge, and the
+  owner's yes is not enforced by GitHub until branch protection (card 8.3). The AI review of this
+  change flagged it, rightly.

@@ -33,7 +33,10 @@ SECRET = re.compile(
 def gh(*args: str):
     exe = shutil.which("gh") or "gh"
     out = subprocess.run([exe, *args], capture_output=True, text=True, check=True)  # noqa: S603
-    return json.loads(out.stdout or "null")
+    data = json.loads(out.stdout or "null")
+    if "--slurp" in args:  # one list per page: join them
+        return [item for page in data for item in page]
+    return data
 
 
 def find_secrets(texts: list[str]) -> list[str]:
@@ -64,10 +67,10 @@ def main(argv: list[str]) -> int:
     repo = gh("repo", "view", "--json", "nameWithOwner")["nameWithOwner"]
     pr = gh("pr", "view", number, "--json", "state,mergedAt")
     pr["merged"] = bool(pr.get("mergedAt"))
-    comments = gh("api", f"repos/{repo}/issues/{number}/comments", "--paginate")
-    inline = gh("api", f"repos/{repo}/pulls/{number}/comments", "--paginate")
-    reviews = gh("api", f"repos/{repo}/pulls/{number}/reviews", "--paginate")
-    commits = gh("api", f"repos/{repo}/pulls/{number}/commits", "--paginate")
+    comments = gh("api", f"repos/{repo}/issues/{number}/comments", "--paginate", "--slurp")
+    inline = gh("api", f"repos/{repo}/pulls/{number}/comments", "--paginate", "--slurp")
+    reviews = gh("api", f"repos/{repo}/pulls/{number}/reviews", "--paginate", "--slurp")
+    commits = gh("api", f"repos/{repo}/pulls/{number}/commits", "--paginate", "--slurp")
     failures = score(pr, comments, inline, reviews, commits, expected)
     print(
         f"PR #{number}: {len(comments)} comments, {len(inline)} inline, {len(reviews)} reviews, "
