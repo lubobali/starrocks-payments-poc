@@ -53,7 +53,7 @@ CREATE TABLE IF NOT EXISTS pp_ai.ai_answers (
   channel VARCHAR(16) COMMENT "cli, demo, eval or check",
   question_text VARCHAR(1000) COMMENT "The question, cleaned and capped",
   answer_text VARCHAR(4000) COMMENT "The answer the agent saw, cleaned and capped",
-  outcome VARCHAR(24) COMMENT "answered, fallback, refusal_trimmed, rate_limited, budget or error",
+  outcome VARCHAR(24) COMMENT "answered, fallback, refusal_trimmed, rate_limited, budget, input_too_long or error",
   number_check VARCHAR(8) COMMENT "pass or fail",
   failed_numbers VARCHAR(512) COMMENT "Numbers in the model's answer no tool returned",
   stop_reason VARCHAR(24) COMMENT "Claude API stop reason, or our own limit",

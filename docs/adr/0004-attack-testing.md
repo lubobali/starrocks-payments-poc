@@ -3,6 +3,7 @@
 - **Status:** accepted
 - **Date:** 2026-12-05
 - **Cards:** 4.0 (research), builds in 4.3 and 6.2
+- **Built (fixed set):** card 4.3, Dec 6, 2026: `evals/attacks.yaml` (50 attacks in 9 families, plus 10 normal questions on the poisoned data), `evals/attack_scoring.py`, `evals/run_attacks.py` (`make attacks`), results in [injection-results.md](../security/injection-results.md). The red-team agent is still card 6.2.
 - **Evidence:** [ai-security-research.md](../ai-security-research.md) Q3, Q5
 
 ## Context

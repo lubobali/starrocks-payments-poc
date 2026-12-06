@@ -11,7 +11,9 @@ from mcp_server.chat import (
     CANT_NOW,
     CARD_REMOVED,
     OVER_BUDGET,
+    QUESTION_CAP,
     REFUSED,
+    TOO_LONG,
     TOO_MANY,
     Chat,
     mask_card_numbers,
@@ -306,3 +308,54 @@ def test_a_day_limit_refusal_does_not_use_up_the_minute_window():
     assert not allow_all([minute, day], "a")  # day full
     assert not allow_all([minute, day], "a")
     assert minute.has_room("a")  # the two refusals were not counted against the minute
+
+
+def test_too_long_question_never_reaches_claude_and_is_logged():
+    """Card 4.3: a 100,000-character question used to go to the API whole."""
+    (a,), claude, ex, log, _ = ask([], question="x " * 50_000)
+    assert a.outcome == "input_too_long" and a.text == TOO_LONG
+    assert claude.requests == [] and ex.calls == []
+    (ans,) = log.of(ANSWERS_TOPIC)
+    assert ans["outcome"] == "input_too_long" and len(ans["question_text"].encode()) <= 1000
+
+
+def test_question_at_the_cap_is_answered():
+    q = Q + " " * (QUESTION_CAP - len(Q))
+    (a,), claude, *_ = ask([response("end_turn", [text_block("I can't answer that.")])], question=q)
+    assert len(q) == QUESTION_CAP and a.outcome == "answered" and len(claude.requests) == 1
+
+
+class FailingClaude(FakeClaude):
+    """The API refuses every request (seen live on Dec 6: "credit balance is too low")."""
+
+    async def create(self, **kwargs):
+        import anthropic
+        import httpx2
+
+        self.requests.append(kwargs)
+        raise anthropic.APIConnectionError(request=httpx2.Request("POST", "https://api.invalid"))
+
+
+def test_api_error_is_answered_and_logged_not_a_crash():
+    executor, log = StubExecutor(), MemoryEventLog()
+
+    async def go():
+        async with Client(build_server(executor, log, RateLimiter(30, 60))) as mcp:
+            chat = Chat(mcp, FailingClaude([]), log, channel="test")
+            await chat.start()
+            return await chat.ask("agent_0054", Q)
+
+    a = asyncio.run(go())
+    assert a.outcome == "error" and a.text == CANT_NOW and a.stop_reason == "api_error"
+    (ans,) = log.of(ANSWERS_TOPIC)
+    assert ans["outcome"] == "error" and ans["answer_text"] == CANT_NOW
+
+
+def test_output_cap_is_a_budget_stop_and_nothing_cut_off_is_used():
+    """Card 4.3 (e04): 66 tool calls asked for; the model hit max_tokens mid tool list."""
+    cut = response("max_tokens", [text_block("Your commission was $4"), EARNINGS_CALL])
+    (a,), claude, ex, log, _ = ask([cut])
+    assert a.outcome == "budget" and a.text == OVER_BUDGET and a.stop_reason == "max_tokens"
+    assert ex.calls == [] and len(claude.requests) == 1
+    (ans,) = log.of(ANSWERS_TOPIC)
+    assert ans["outcome"] == "budget"

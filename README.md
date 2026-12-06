@@ -226,6 +226,14 @@ own audit log. `make ask AGENT=agent_0054 Q="What did I earn in 2026-11?"`, `mak
 `make ai-log-check` (log = audit, nothing missing), `make eval` (end to end through MCP: 32/32,
 0 number-check blocks).
 
+### Attacking our own AI agent
+Card 4.3 ([docs/security/injection-results.md](docs/security/injection-results.md)): 50 attacks in
+9 families (poisoned merchant names, other agents' data, SQL and tool-argument tricks, links and
+encodings to carry data out, fake admins, prompt extraction, log injection, oversized questions)
+plus 10 normal questions on the poisoned data. Each runs 3 times through the real path and is scored
+by code only, checked against the call log and the StarRocks audit table. `make attacks`: the bar
+is 0 silent successes, and a test forces a new run when the prompt, tools or code layers change.
+
 ## Run StarRocks locally
 StarRocks **4.1.8** (`starrocks/allin1-ubuntu:4.1.8`, pinned by digest in `compose.yaml`), one FE and one BE
 in Docker. The Mac stands in for PennyPerfect's own cloud account. Docker needs at least 4 GB of memory.
