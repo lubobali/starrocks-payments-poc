@@ -1,0 +1,146 @@
+# AI review of pull requests (card 6.3, ADR 0006). Advice only: it comments, it never approves,
+# blocks, merges or pushes, and it is not a required check.
+#
+# Two jobs:
+#   risk-tier  no API key. Code decides the tier from the changed paths, using the script from the
+#              BASE branch, so a PR can't rewrite the check that judges it. Observe mode: a label and
+#              a comment; the owner still reviews and merges every PR.
+#   review     Claude with read-only tools and the PR number only (never PR title or body). Its
+#              rules come from REVIEW.md, which the action restores from the base branch. Our own
+#              Claude Code hooks are switched off here: they run Python from the checkout, which in
+#              CI is the PR's code. The AI can only raise a tier (low -> medium on an Important finding).
+#
+# scripts/check_ai_review_workflow.py fails CI if any of these rules is removed from this file.
+name: AI review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions: {}
+
+concurrency:
+  group: ai-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  REVIEW_MODEL: claude-sonnet-5-5 # chosen in card 6.3 from the planted-bug eval (docs/ai-review.md)
+
+jobs:
+  risk-tier:
+    name: risk tier (code, no key)
+    # Same-repo PRs only: a fork's token can't label, and forks get no secrets anyway.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write # label and comment only
+    steps:
+      - name: Check out the BASE branch (the tier rules a PR can't change)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+
+      - name: Decide the tier from the changed paths
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[].filename' > changed.txt
+          python3 scripts/pr_risk_tier.py --json < changed.txt > tier.json
+          cat tier.json
+
+      - name: Label and explain (observe mode)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          tier=$(python3 -c 'import json; print(json.load(open("tier.json"))["tier"])')
+          for t in low medium high; do
+            [ "$t" = "$tier" ] || gh api -X DELETE "repos/$REPO/issues/$PR/labels/risk:%20$t" >/dev/null 2>&1 || true
+          done
+          gh api "repos/$REPO/issues/$PR/labels" -f "labels[]=risk: $tier" >/dev/null
+          python3 - > comment.md <<'PY'
+          import json
+          d = json.load(open("tier.json"))
+          print(f"**Risk tier: {d['tier']}** (decided by code from the changed paths; observe mode)")
+          print()
+          for r in d["reasons"]:
+              print(f"- {r}")
+          print()
+          print("The tier approves and blocks nothing. High: owner review plus the local cluster")
+          print("evidence (`make security-test`, `make reconcile`) in this PR.")
+          PY
+          gh pr comment "$PR" --repo "$REPO" --body-file comment.md --edit-last --create-if-none
+
+  review:
+    name: AI review (advice only)
+    needs: risk-tier # the label exists before the AI may raise it
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write # review comments only; the repo setting blocks Actions from approving
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Review
+        id: review
+        uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ github.token }}
+          settings: '{"disableAllHooks": true}'
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+            Review this pull request by the review instructions in your system prompt.
+            Read the change with `gh pr diff`. Post inline comments, then one summary comment.
+          claude_args: >-
+            --model ${{ env.REVIEW_MODEL }}
+            --max-turns 15
+            --append-system-prompt-file REVIEW.md
+            --allowedTools "Read,Glob,Grep,Bash(gh pr diff:*),Bash(gh pr comment:*),mcp__github_inline_comment__create_inline_comment"
+            --disallowedTools "Write,Edit,NotebookEdit,WebFetch,WebSearch,Bash(git push:*),Bash(gh pr review:*),Bash(gh pr merge:*)"
+            --json-schema '{"type":"object","properties":{"important_findings":{"type":"integer","minimum":0}},"required":["important_findings"]}'
+
+      - name: Cost of this review
+        if: always() && steps.review.outputs.execution_file != ''
+        env:
+          EXECUTION_FILE: ${{ steps.review.outputs.execution_file }}
+        run: |
+          python3 - >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json, os
+          msgs = json.load(open(os.environ["EXECUTION_FILE"]))
+          r = next((m for m in reversed(msgs) if m.get("type") == "result"), {})
+          u = r.get("usage", {})
+          print(f"cost_usd={r.get('total_cost_usd')} turns={r.get('num_turns')} "
+                f"input={u.get('input_tokens')} cache_read={u.get('cache_read_input_tokens')} "
+                f"output={u.get('output_tokens')} model={os.environ.get('REVIEW_MODEL')}")
+          PY
+
+      - name: The AI can only raise the tier (low -> medium)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          OUTPUT: ${{ steps.review.outputs.structured_output }}
+        run: |
+          n=$(python3 -c 'import json, os; print(int(json.loads(os.environ.get("OUTPUT") or "{}").get("important_findings", 0)))')
+          echo "important_findings=$n"
+          labels=$(gh api "repos/$REPO/issues/$PR/labels" --jq '.[].name')
+          if [ "$n" -gt 0 ] && echo "$labels" | grep -qx 'risk: low'; then
+            gh api -X DELETE "repos/$REPO/issues/$PR/labels/risk:%20low" >/dev/null
+            gh api "repos/$REPO/issues/$PR/labels" -f "labels[]=risk: medium" >/dev/null
+            echo "raised low -> medium"
+          fi
