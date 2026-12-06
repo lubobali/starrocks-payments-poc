@@ -4,7 +4,7 @@
 > PennyPerfect Payments on StarRocks **4.1.8** (open source), on this Mac. Data is fictional but
 > handled as real payments data.
 >
-> **Last review: 2026-12-05** (end of iteration 3, card 1.4). Reviewed again at the end of every
+> **Last review: 2026-12-05** (card 4.0 research added A18-A23 and T33-T35; card 1.4 wrote it). Reviewed again at the end of every
 > iteration, as a step of that iteration's last card.
 
 **Method.** The [Threat Modeling Manifesto](https://www.threatmodelingmanifesto.org/)'s four
@@ -160,6 +160,9 @@ proof.
 | T30 | T | A code change weakens security and nobody sees it | CI on every push today; an AI security review of every change | planned | 6.3 (#31) |
 | T31 | I | The repo goes public with a secret or private notes | Private notes git-ignored; go-public checklist: full gitleaks scan, secret scanning, push protection, a ruleset that needs CI | planned | 8.3 (#20) |
 | T32 | R | This threat model claims more than the repo shows | The guard: every claim names an existing file, an open card or a reason | built | `scripts/check_threat_model.py`, `tests/test_check_threat_model.py` |
+| T33 | T, E | AI tool config in the repo runs code on a developer's machine (`.claude/settings.json` hooks, `.mcp.json`, `CLAUDE.md`; used by an attacker in 2026), or malware drives the developer's own AI CLI to hunt for secrets | CODEOWNERS on AI config and workflows, reviewed like CI files; no production credentials on machines that run AI CLIs | planned | go-public checklist 8.3 (#20); `docs/adr/0006-ai-code-review.md` |
+| T34 | I, D | A stolen Anthropic API key is used for someone else's compute (bills over $100k a day have been seen) | Key only in git-ignored `.env`; a separate key per use (chat, red team, code review) with a monthly spend limit | planned | 4.2 (#14), 6.3 (#31) |
+| T35 | S | A voice-cloned or AI-written message asks operations to change a merchant's or agent's payout bank account | Out of scope for the data platform: a call-back rule on bank changes in operations; bank details are visible only to the finance admin view | accepted | A business process, not a system control; the data side is built (`scripts/test_row_access.py`); listed in the go-live report |
 
 ### Privacy (LINDDUN)
 
@@ -194,7 +197,13 @@ proof.
 | A14 | ASI03, MCP confused deputy, token passthrough | The MCP server uses its own rights for a user, or passes a user's token on to StarRocks | Gateway has no rights of its own; per-question `EXECUTE AS`; the server accepts no tokens issued for something else | planned | 4.2 (#14) |
 | A15 | MCP local server compromise, state handle hijacking | A local MCP server runs with too much access, or one user's session state is reused for another | stdio only, no network port; one StarRocks session per question | planned | 4.2 (#14) |
 | A16 | ASI09, AML.T0100 | The AI pushes an agent to act on a wrong or planted answer | The AI only answers, takes no actions, and shows where each number came from | planned | 4.2 (#14) |
-| A17 | ASI01, AML.T0051 | New 2026 attack techniques are missing from this model | Research spike reads ATLAS v2026.11 and OWASP updates and adds rows | planned | 4.0 (#28) |
+| A17 | ASI01, AML.T0051 | New 2026 attack techniques are missing from this model | Research spike with dated sources (card 4.0); the model is reviewed at the end of every iteration | built | `docs/ai-security-research.md`, ADRs `docs/adr/0003-ai-agent-design.md` to `docs/adr/0006-ai-code-review.md` |
+| A18 | LLM01, ASI06, AML.T0051.001 | Instructions arrive inside our own data: merchant names, notes and live stream fields come from outside and reach the model through tool results | Fixed read-only tools; untrusted fields JSON-encoded and named as untrusted; data-borne attacks in the test set | planned | 4.2 (#14), 4.3 (#27); design in `docs/adr/0003-ai-agent-design.md` |
+| A19 | LLM02, LLM05, AML.T0086 | The answer carries data out: a rendered markdown image or link sends private values to an outside server (the "lethal trifecta") | Plain-text chat, no images or links rendered from the answer; no web or email tool | planned | 4.2 (#14); `docs/adr/0003-ai-agent-design.md` |
+| A20 | LLM09 | Attack tests look better than they are because an AI judge scores them (measured near chance under red-teaming) | Every attack scored by code: canaries, call log, audit table, alerts | planned | 4.3 (#27), 6.2 (#30); `docs/adr/0004-attack-testing.md` |
+| A21 | LLM01, ASI06, AML.T0051.001 | Attacker text inside the logs (SQL, user names, chat questions) fools the AI that explains alerts | Rules detect; the AI only explains in a fixed format and every cited row is checked by code; log-injection cases in the test set | planned | 6.1 (#29); `docs/adr/0005-security-watcher.md` |
+| A22 | LLM01, ASI02, ASI04, AML.T0051.001 | An AI reviewer in CI is steered by PR text to leak its keys or tokens (happened to several AI actions in 2025-2026) | `pull_request` only, write-access authors only, no shell, job token with comment rights only, no PR text in the prompt, advisory only | planned | 6.3 (#31); `docs/adr/0006-ai-code-review.md` |
+| A23 | ASI03, AML.T0085 | A sales agent scripts the chat to pull their whole book at once (for example before leaving for a competitor) | Rate limit per agent; an alert rule on bulk reads | planned | 4.2 (#14), 6.1 (#29) |
 
 ## 4. Did we do a good enough job?
 
@@ -215,6 +224,12 @@ Built rows were checked by hand on 2026-12-05 against the tests' own output.
   documented (T03, T05, T17).
 These go to StarRocks as product feedback (#19). The table-function finding (T06) went to the vendor
 privately; no details here until it is fixed.
+
+**Added by the card 4.0 research** ([ai-security-research.md](ai-security-research.md)): threats
+from documented 2025-2026 attacks that a plain OWASP list misses: injection carried in our own data
+(A18), AI judges hiding failed tests (A20), log text fooling the alert explainer (A21), AI reviewers
+in CI (A22), scraping one's own book (A23), AI config files as code (T33), stolen API keys (T34), and
+voice-cloned payout fraud (T35).
 
 **Not covered yet.** The chat app itself (iteration 4), production hosting (cloud network, SSO
 setup), and people risks beyond the drill in 7.3.

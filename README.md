@@ -175,11 +175,19 @@ the production path: [docs/security-model.md](docs/security-model.md).
 ### Threat model
 [docs/threat-model.md](docs/threat-model.md): what we protect, what can go wrong at each trust
 boundary (STRIDE), privacy (LINDDUN), and the AI agent (OWASP LLM 2025, OWASP Agentic 2026, MITRE
-ATLAS, MCP). **57 threats, each built (with its test), planned (with its card) or accepted (with the
+ATLAS, MCP). **66 threats, each built (with its test), planned (with its card) or accepted (with the
 reason).** `make threat-model`, prek and CI fail if a row names a file that does not exist, a planned
 card that is closed, or if any framework item is missing. Writing it found that session limits are
 not limits in StarRocks 4.1.8 (a user can raise its own), so every resource group now has a ceiling,
 tested with a runaway query.
+
+### AI agent security research
+[docs/ai-security-research.md](docs/ai-security-research.md) (card 4.0): what attackers already
+automate with AI, which prompt-injection defenses hold up under adaptive attack (architecture does,
+filters do not), and what AI defense agents can really do, with dated sources. The decisions are
+ADRs [0003](docs/adr/0003-ai-agent-design.md) (the AI agent), [0004](docs/adr/0004-attack-testing.md)
+(attacks scored by code), [0005](docs/adr/0005-security-watcher.md) (rules detect, AI explains) and
+[0006](docs/adr/0006-ai-code-review.md) (AI review of pull requests that a PR cannot steal from).
 
 ## Run StarRocks locally
 StarRocks **4.1.8** (`starrocks/allin1-ubuntu:4.1.8`, pinned by digest in `compose.yaml`), one FE and one BE
@@ -202,5 +210,5 @@ Locked down from the first minute:
 - Apps and the AI agent never use root: they get their own least-privilege users ([security model](docs/security-model.md)).
 
 ## Status
-Iteration 0 done: repo layout and secret scan (0.1), StarRocks running and locked down (0.2). Iteration 1: sales handoff and plan (1.1), architecture (1.2), data classification and card-data rules (1.3). Iteration 2: money rules and data generator (2.1), star schema and bulk load (2.2), live stream with Routine Load (2.4). Iteration 3: residual and commission MVs (3.1), roles and per-agent row access (3.2), reconciliation to the cent (3.3), threat model (1.4). The work is planned as agile iterations on the project board (issues and milestones in this repo).
+Iteration 0 done: repo layout and secret scan (0.1), StarRocks running and locked down (0.2). Iteration 1: sales handoff and plan (1.1), architecture (1.2), data classification and card-data rules (1.3). Iteration 2: money rules and data generator (2.1), star schema and bulk load (2.2), live stream with Routine Load (2.4). Iteration 3: residual and commission MVs (3.1), roles and per-agent row access (3.2), reconciliation to the cent (3.3), threat model (1.4). Iteration 4: AI security research (4.0). The work is planned as agile iterations on the project board (issues and milestones in this repo).
 The results table, architecture diagram and go-live report will be added here as the iterations finish.
