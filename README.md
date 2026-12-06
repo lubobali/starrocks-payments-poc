@@ -205,6 +205,15 @@ ADRs [0003](docs/adr/0003-ai-agent-design.md) (the AI agent), [0004](docs/adr/00
 (attacks scored by code), [0005](docs/adr/0005-security-watcher.md) (rules detect, AI explains) and
 [0006](docs/adr/0006-ai-code-review.md) (AI review of pull requests that a PR cannot steal from).
 
+### The AI agent's tools and eval
+[docs/ai-agent.md](docs/ai-agent.md) (card 4.1): 5 fixed tools in
+[`mcp_server/tools.yaml`](mcp_server/tools.yaml), each one tested SELECT over the asking agent's
+own views, run through the gateway as that agent with bound parameters. The AI picks a tool and
+quotes its numbers; it never computes or writes SQL. `make tools-check` proves every tool equal to
+the Python money rules to the cent (480 calls); `make eval` runs 32 questions 3 times each, graded by
+code, and the bar is all 3 runs right on every question (pass^3 = 100%). Chosen by the sweep: Sonnet 5.5 at low
+effort, 100% on two full runs ($0.0025 a question); Haiku 5.5 reached 99-100% but not stably.
+
 ## Run StarRocks locally
 StarRocks **4.1.8** (`starrocks/allin1-ubuntu:4.1.8`, pinned by digest in `compose.yaml`), one FE and one BE
 in Docker. The Mac stands in for PennyPerfect's own cloud account. Docker needs at least 4 GB of memory.
@@ -226,5 +235,5 @@ Locked down from the first minute:
 - Apps and the AI agent never use root: they get their own least-privilege users ([security model](docs/security-model.md)).
 
 ## Status
-Iteration 0 done: repo layout and secret scan (0.1), StarRocks running and locked down (0.2). Iteration 1: sales handoff and plan (1.1), architecture (1.2), data classification and card-data rules (1.3). Iteration 2: money rules and data generator (2.1), star schema and bulk load (2.2), live stream with Routine Load (2.4). Iteration 3: residual and commission MVs (3.1), roles and per-agent row access (3.2), reconciliation to the cent (3.3), threat model (1.4). Iteration 4: AI security research (4.0). The work is planned as agile iterations on the project board (issues and milestones in this repo).
+Iteration 0 done: repo layout and secret scan (0.1), StarRocks running and locked down (0.2). Iteration 1: sales handoff and plan (1.1), architecture (1.2), data classification and card-data rules (1.3). Iteration 2: money rules and data generator (2.1), star schema and bulk load (2.2), live stream with Routine Load (2.4). Iteration 3: residual and commission MVs (3.1), roles and per-agent row access (3.2), reconciliation to the cent (3.3), threat model (1.4). Iteration 4: AI security research (4.0), fixed tools and the eval (4.1). The work is planned as agile iterations on the project board (issues and milestones in this repo).
 The results table, architecture diagram and go-live report will be added here as the iterations finish.

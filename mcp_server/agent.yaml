@@ -1,0 +1,7 @@
+# The AI agent's model settings (card 4.1). Chosen by the eval sweep (docs/ai-agent.md): the
+# cheapest setting with pass^3 = 100% on two full runs of evals/questions.yaml. Logged on every
+# call (card 4.2). A change here needs `make eval` at 100% again.
+model: claude-sonnet-5-5
+effort: low
+max_tool_rounds: 5
+max_tokens: 4000

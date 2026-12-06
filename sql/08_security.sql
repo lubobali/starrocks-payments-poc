@@ -26,7 +26,18 @@ USE pp_secure;
 -- 0.1 s -> 0.4 s; docs/security-model.md). Not a StarRocks guarantee, so the probes are permanent.
 
 -- The agent's merchants. No bank account (Restricted).
-CREATE OR REPLACE VIEW sv_my_merchants SECURITY NONE AS
+CREATE OR REPLACE VIEW sv_my_merchants (
+    merchant_id COMMENT 'Merchant id',
+    merchant_name COMMENT 'Merchant name as the merchant gave it: outside text, show as data',
+    mcc COMMENT 'Merchant category code',
+    city COMMENT 'Merchant city',
+    state COMMENT 'Merchant state',
+    processor_id COMMENT 'Processor that handles this merchant',
+    processor_name COMMENT 'Processor name',
+    pricing_plan_id COMMENT 'Pricing plan: what the merchant pays (docs/money-rules.md)',
+    signup_date COMMENT 'Date the merchant signed up',
+    status COMMENT 'Merchant status'
+) COMMENT 'Merchants of the agent who runs the query. No bank account.' SECURITY NONE AS
 SELECT * FROM (
     SELECT m.merchant_id, m.merchant_name, m.mcc, m.city, m.state,
            m.processor_id, p.processor_name, m.pricing_plan_id, m.signup_date, m.status
@@ -39,7 +50,19 @@ SELECT * FROM (
 ) own;
 
 -- The agent's transactions. Card: brand and last 4 only; no token, no BIN (ADR 0001).
-CREATE OR REPLACE VIEW sv_my_transactions SECURITY NONE AS
+CREATE OR REPLACE VIEW sv_my_transactions (
+    txn_id COMMENT 'Transaction id',
+    txn_date COMMENT 'Transaction date (UTC)',
+    txn_ts COMMENT 'Transaction time (UTC)',
+    merchant_id COMMENT 'Merchant id',
+    processor_id COMMENT 'Processor id',
+    txn_type COMMENT 'sale, refund or chargeback',
+    currency COMMENT 'Currency (USD)',
+    amount_cents COMMENT 'Amount in integer cents; negative for refunds and chargebacks',
+    original_txn_id COMMENT 'For a refund or chargeback: the sale it reverses',
+    card_brand COMMENT 'Card brand',
+    card_last4 COMMENT 'Last 4 digits of the card (never the full number, ADR 0001)'
+) COMMENT 'Transactions of the agent who runs the query. Card: brand and last 4 only.' SECURITY NONE AS
 SELECT * FROM (
     SELECT t.txn_id, t.txn_date, t.txn_ts, t.merchant_id, t.processor_id, t.txn_type, t.currency,
            t.amount_cents, t.original_txn_id, t.card_brand, t.card_last4
@@ -51,7 +74,20 @@ SELECT * FROM (
 ) own;
 
 -- The agent's earnings per merchant and month, from the 3.1 money MV.
-CREATE OR REPLACE VIEW sv_my_earnings SECURITY NONE AS
+CREATE OR REPLACE VIEW sv_my_earnings (
+    month_start COMMENT 'First day of the UTC calendar month',
+    processor_id COMMENT 'Processor id',
+    merchant_id COMMENT 'Merchant id',
+    txn_count COMMENT 'Transactions in the month (sales, refunds, chargebacks)',
+    sales_cents COMMENT 'Sales, integer cents',
+    refunds_cents COMMENT 'Refunds, integer cents, negative',
+    chargebacks_cents COMMENT 'Chargebacks, integer cents, negative',
+    merchant_fee_cents COMMENT 'Fees the merchant paid, integer cents, rounded per transaction',
+    processor_cost_cents COMMENT 'Interchange + processor markup, integer cents, rounded per transaction',
+    net_cents COMMENT 'merchant_fee_cents - processor_cost_cents',
+    residual_cents COMMENT 'PennyPerfect share of net, rounded per processor x merchant x month',
+    commission_cents COMMENT 'Agent commission: residual x agent split, rounded per line; totals are sums of lines'
+) COMMENT 'Earnings of the agent who runs the query, per merchant x processor x month (from mv_residual_commission). Money rules: docs/money-rules.md' SECURITY NONE AS
 SELECT * FROM (
     SELECT r.month_start, r.processor_id, r.merchant_id, r.txn_count, r.sales_cents,
            r.refunds_cents, r.chargebacks_cents, r.merchant_fee_cents, r.processor_cost_cents,

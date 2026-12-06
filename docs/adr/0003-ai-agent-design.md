@@ -59,6 +59,7 @@ StarRocks audit table (card 4.2).
 
 **Model:** Claude through the Anthropic API; the model id lives in configuration and is logged on
 every call. The eval in card 4.1 picks the smallest model that scores 100% on the money questions.
+(Card 4.1 result: Sonnet 5.5 at low effort, pass^3 = 100% twice; [docs/ai-agent.md](../ai-agent.md).)
 
 ## Not chosen
 - **A prompt-injection classifier as the main defense:** broken by adaptive attacks in every

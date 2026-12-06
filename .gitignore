@@ -31,3 +31,6 @@ slides/
 CLAUDE.local.md
 .claude/stop_checks.cache
 .claude/settings.local.json
+
+# AI eval runs (answers and usage; the summary goes in docs/ai-agent.md)
+evals/results/
