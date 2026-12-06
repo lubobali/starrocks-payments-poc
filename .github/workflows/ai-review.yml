@@ -49,7 +49,8 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
         run: |
-          gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[].filename' > changed.txt
+          # Old and new name of a renamed file both count (a guard moved into docs/ stays high).
+          gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[] | .filename, (.previous_filename // empty)' > changed.txt
           if [ -f scripts/pr_risk_tier.py ]; then
             python3 scripts/pr_risk_tier.py --json < changed.txt > tier.json
           else

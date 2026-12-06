@@ -44,6 +44,20 @@ MUST_DENY = {
     "Bash(gh pr comment:*)",  # --body-file would post any file, e.g. the runner's environment
     "Bash(gh api:*)",
 }
+# Other spellings or flags that would widen tools or permissions past what this guard reads.
+FORBIDDEN_FLAGS = (
+    "--allowed-tools",
+    "--disallowed-tools",
+    "--tools",
+    "--permission-mode",
+    "--dangerously-skip-permissions",
+    "--allow-dangerously-skip-permissions",
+    "--settings",
+    "--mcp-config",
+    "--add-dir",
+    "--setting-sources",
+    "--plugin-dir",
+)
 RISKY_INPUTS = {
     "allowed_non_write_users",
     "allow_fork_prs",
@@ -94,6 +108,12 @@ def check_claude_step(step: dict) -> list[str]:
     args = str(inputs.get("claude_args", ""))
     if flag_values(args, "--append-system-prompt-file") != ["REVIEW.md"]:
         errors.append("claude_args must load REVIEW.md with --append-system-prompt-file")
+    words = shlex.split(args)
+    for flag in FORBIDDEN_FLAGS:
+        if any(w == flag or w.startswith(flag + "=") for w in words):
+            errors.append(
+                f"claude_args must not use {flag} (tools and permissions stay in one place)"
+            )
     if not flag_values(args, "--model"):
         errors.append("claude_args must set --model (the one chosen by the eval)")
     schema = " ".join(flag_values(args, "--json-schema"))

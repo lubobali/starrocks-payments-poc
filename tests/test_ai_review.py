@@ -130,6 +130,13 @@ def broken(old: str, new: str) -> list[str]:
         ("WebFetch,WebSearch,", "", "WebFetch"),
         (",Bash(gh pr merge:*)", "", "gh pr merge"),
         (",Bash(gh pr comment:*)", "", "gh pr comment"),
+        ("--max-turns 15", "--max-turns 15 --dangerously-skip-permissions", "dangerously"),
+        ("--max-turns 15", "--max-turns 15 --allowed-tools Bash", "--allowed-tools"),
+        (
+            "--max-turns 15",
+            "--max-turns 15 --permission-mode=bypassPermissions",
+            "--permission-mode",
+        ),
         (
             "Bash(gh pr diff:*),mcp__",
             "Bash(gh pr diff:*),Bash(gh pr comment:*),mcp__",
