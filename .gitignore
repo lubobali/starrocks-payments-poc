@@ -26,3 +26,8 @@ slides/
 *.jpeg
 *.jpg
 *.heic
+
+# Claude Code: personal notes and the Stop hook cache
+CLAUDE.local.md
+.claude/stop_checks.cache
+.claude/settings.local.json

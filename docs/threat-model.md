@@ -4,7 +4,7 @@
 > PennyPerfect Payments on StarRocks **4.1.8** (open source), on this Mac. Data is fictional but
 > handled as real payments data.
 >
-> **Last review: 2026-12-05** (card 4.0 research added A18-A23 and T33-T35; card 1.4 wrote it). Reviewed again at the end of every
+> **Last review: 2026-12-06** (card 0.4 added T36-T37; card 4.0 research added A18-A23 and T33-T35; card 1.4 wrote it). Reviewed again at the end of every
 > iteration, as a step of that iteration's last card.
 
 **Method.** The [Threat Modeling Manifesto](https://www.threatmodelingmanifesto.org/)'s four
@@ -160,9 +160,11 @@ proof.
 | T30 | T | A code change weakens security and nobody sees it | CI on every push today; an AI security review of every change | planned | 6.3 (#31) |
 | T31 | I | The repo goes public with a secret or private notes | Private notes git-ignored; go-public checklist: full gitleaks scan, secret scanning, push protection, a ruleset that needs CI | planned | 8.3 (#20) |
 | T32 | R | This threat model claims more than the repo shows | The guard: every claim names an existing file, an open card or a reason | built | `scripts/check_threat_model.py`, `tests/test_check_threat_model.py` |
-| T33 | T, E | AI tool config in the repo runs code on a developer's machine (`.claude/settings.json` hooks, `.mcp.json`, `CLAUDE.md`; used by an attacker in 2026), or malware drives the developer's own AI CLI to hunt for secrets | CODEOWNERS on AI config and workflows, reviewed like CI files; no production credentials on machines that run AI CLIs | planned | go-public checklist 8.3 (#20); `docs/adr/0006-ai-code-review.md` |
+| T33 | T, E | AI tool config in the repo runs code on a developer's machine (`.claude/settings.json` hooks, `.mcp.json`, `CLAUDE.md`; used by an attacker in 2026), or malware drives the developer's own AI CLI to hunt for secrets | CODEOWNERS on AI config and workflows, reviewed like CI files; our own `.claude/` hooks are short, tested Python that only read the tool input and run ruff and pytest (card 0.4); no production credentials on machines that run AI CLIs | planned | go-public checklist 8.3 (#20); `docs/adr/0006-ai-code-review.md` |
 | T34 | I, D | A stolen Anthropic API key is used for someone else's compute (bills over $100k a day have been seen) | Key only in git-ignored `.env`; a separate key per use (chat, red team, code review) with a monthly spend limit | planned | 4.2 (#14), 6.3 (#31) |
 | T35 | S | A voice-cloned or AI-written message asks operations to change a merchant's or agent's payout bank account | Out of scope for the data platform: a call-back rule on bank changes in operations; bank details are visible only to the finance admin view | accepted | A business process, not a system control; the data side is built (`scripts/test_row_access.py`); listed in the go-live report |
+| T36 | I | The coding assistant (Claude Code) reads a password or key from `.env` or `.secrets/` into its context, transcript or output | Deny rules on reading and editing `.env`, `.env.local`, `.env.prod*` and `.secrets/`, which hold in every permission mode; scripts still read them by variable name. Limit: a deny rule doesn't cover a script Claude writes that opens the file, so review stays | built | `.claude/settings.json`, `tests/test_claude_config.py` |
+| T37 | T | The coding assistant weakens the check that judges its own change (edits a guard, a CI workflow or its own hooks so a failing change passes), or writes a card number before any commit hook sees it | The owner approves every edit Claude's edit tools make to the guards, workflows and Claude config; a card-number hook on every write and command, blocking even when it crashes; a Stop hook that re-runs ruff and the unit tests; a test fails if a rule or hook is removed. The approval list also covers this test, `pyproject.toml` and the reviewer agent. Limit: it covers Claude's edit tools, not a shell write to the same file. Every change still goes through the commit hooks and CI, and is read before it is pushed | built | `.claude/settings.json`, `.claude/hooks/pan_guard.py`, `.claude/hooks/stop_checks.py`, `tests/test_claude_config.py` |
 
 ### Privacy (LINDDUN)
 

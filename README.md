@@ -77,8 +77,16 @@ cp .env.example .env   # fill in locally; .env is git-ignored
 Every commit is scanned for secrets first. A commit with a password or API key in it is blocked.
 See [SECURITY.md](SECURITY.md).
 
+**Working with Claude Code** (card 0.4): [`CLAUDE.md`](CLAUDE.md) holds the commands and the rules
+not visible in the code. The rules that can't bend are enforced by
+[`.claude/settings.json`](.claude/settings.json), not by the model: no reading `.env` or
+`.secrets/`; the owner approves any edit Claude's edit tools make to the guards, CI workflows or Claude config (a shell write is not covered, so review stays); a hook blocks
+a card number in any write or command; a Stop hook re-runs ruff and the unit tests when code
+changed. `tests/test_claude_config.py` fails if a rule or hook is removed. A read-only
+`card-reviewer` agent checks a change against its card.
+
 **CI** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every push and pull request:
-the same prek hooks (file checks, PAN guard, 83 tests, ruff), gitleaks over the full history, a
+the same prek hooks (file checks, PAN guard, 126 tests, ruff), gitleaks over the full history, a
 dependency audit (pip-audit), a workflow security lint (zizmor) and an SBOM (CycloneDX artifact).
 Actions are pinned to commit SHAs with a read-only token; Dependabot updates them weekly. CodeQL
 runs once the repo is public. The StarRocks checks (`make reconcile`, `make security-test`) need the
@@ -175,7 +183,7 @@ the production path: [docs/security-model.md](docs/security-model.md).
 ### Threat model
 [docs/threat-model.md](docs/threat-model.md): what we protect, what can go wrong at each trust
 boundary (STRIDE), privacy (LINDDUN), and the AI agent (OWASP LLM 2025, OWASP Agentic 2026, MITRE
-ATLAS, MCP). **66 threats, each built (with its test), planned (with its card) or accepted (with the
+ATLAS, MCP). **68 threats, each built (with its test), planned (with its card) or accepted (with the
 reason).** `make threat-model`, prek and CI fail if a row names a file that does not exist, a planned
 card that is closed, or if any framework item is missing. Writing it found that session limits are
 not limits in StarRocks 4.1.8 (a user can raise its own), so every resource group now has a ceiling,
