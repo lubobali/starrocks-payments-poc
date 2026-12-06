@@ -160,7 +160,7 @@ saved correct answer and applies today's check. Result: 1,238 answers, 0 blocked
 before the question reaches Claude, the number check or the log (ADR 0001; same detection as the
 commit guard, `scripts/check_no_card_numbers.py`).
 
-**Budgets** (`mcp_server/agent.yaml`): per question 5 tool rounds and 60,000 tokens; per agent 10
+**Budgets** (`mcp_server/agent.yaml`): per question 5 tool rounds and 60,000 tokens (cached tokens included); per agent 10
 questions a minute and 200 a day (backend), 30 tool calls a minute (MCP server); 15 s per tool
 call. The per-agent counters live in memory in the running backend and server: a restart (or each
 `make ask`, which is its own process) starts them again. Shared counters come with several backend

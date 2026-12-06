@@ -42,6 +42,20 @@ def test_routine_load_jobs_run_as_loader_on_these_topics():
     assert "SR_USER=pp_loader" in start
 
 
+def test_text_fits_the_column_in_bytes_not_characters():
+    """StarRocks VARCHAR(n) counts bytes: 600 Cyrillic characters are 1,200 bytes."""
+    e = answer_event(question_text="я" * 600, answer_text="€" * 2000, failed_numbers="é" * 400)
+    assert len(e["question_text"].encode()) <= 1000 and e["question_text"] == "я" * 500
+    assert len(e["answer_text"].encode()) <= 4000 and set(e["answer_text"]) == {"€"}
+    assert len(e["failed_numbers"].encode()) <= 512
+
+
+def test_every_capped_field_matches_its_column_size():
+    sql = (ROOT / "sql" / "13_ai_log.sql").read_text()
+    for field, cap in events.CAPS.items():
+        assert re.search(rf"^\s+{field} VARCHAR\({cap}\)", sql, re.M), field
+
+
 def test_unknown_field_is_a_bug():
     with pytest.raises(ValueError):
         tool_call_event(call_id="x", note="not a column")

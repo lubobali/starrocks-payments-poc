@@ -52,14 +52,29 @@ class RateLimiter:
         self.limit, self.seconds, self.clock = limit, seconds, clock
         self._hits: dict[str, deque] = defaultdict(deque)
 
-    def allow(self, key: str) -> bool:
+    def has_room(self, key: str) -> bool:
         now, hits = self.clock(), self._hits[key]
         while hits and now - hits[0] >= self.seconds:
             hits.popleft()
-        if len(hits) >= self.limit:
+        return len(hits) < self.limit
+
+    def hit(self, key: str) -> None:
+        self._hits[key].append(self.clock())
+
+    def allow(self, key: str) -> bool:
+        if not self.has_room(key):
             return False
-        hits.append(now)
+        self.hit(key)
         return True
+
+
+def allow_all(limiters: list[RateLimiter], key: str) -> bool:
+    """Counts the event in every limiter only if all of them have room (a refusal costs nothing)."""
+    if not all(rl.has_room(key) for rl in limiters):
+        return False
+    for rl in limiters:
+        rl.hit(key)
+    return True
 
 
 def _meta_str(meta: dict, key: str, cap: int = 64) -> str | None:

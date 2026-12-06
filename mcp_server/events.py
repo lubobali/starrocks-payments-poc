@@ -69,7 +69,9 @@ ANSWER_FIELDS = (
     "cost_usd",
     "latency_ms",
 )
-# Column sizes in sql/13_ai_log.sql: text is cut to fit, never rejected.
+# Column sizes in sql/13_ai_log.sql, in BYTES: StarRocks VARCHAR(n) counts UTF-8 bytes, not
+# characters. Text is cut to fit (on a character boundary), never rejected: with strict_mode and
+# max_error_number 0, one oversized value would pause the load job.
 CAPS = {
     "question_text": 1000,
     "answer_text": 4000,
@@ -95,6 +97,14 @@ def sha256_json(value: object) -> str:
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
+def fit_bytes(text: str, max_bytes: int) -> str:
+    """The longest prefix of `text` whose UTF-8 encoding fits in `max_bytes`."""
+    raw = text.encode("utf-8")
+    if len(raw) <= max_bytes:
+        return text
+    return raw[:max_bytes].decode("utf-8", errors="ignore")
+
+
 def _event(fields: tuple[str, ...], values: dict) -> dict:
     extra = set(values) - set(fields)
     if extra:
@@ -104,7 +114,8 @@ def _event(fields: tuple[str, ...], values: dict) -> dict:
         v = values.get(f)
         if isinstance(v, str) and f in CAPS:
             # Invisible and control characters go (clean_text), line breaks stay.
-            v = "\n".join(clean_text(line, CAPS[f]) for line in v.split("\n"))[: CAPS[f]]
+            v = "\n".join(clean_text(line, CAPS[f]) for line in v.split("\n"))
+            v = fit_bytes(v, CAPS[f])
         out[f] = v
     return out
 

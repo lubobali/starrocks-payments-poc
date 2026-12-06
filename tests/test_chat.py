@@ -296,3 +296,13 @@ def test_model_cannot_pick_another_agent_through_a_tool_argument():
     assert a.tool_calls[0]["result"]["error"].startswith("expected exactly these arguments")
     (call,) = log.of(TOOL_CALLS_TOPIC)
     assert call["person_db_user"] == "agent_0121" and call["status"] == "bad_input"
+
+
+def test_a_day_limit_refusal_does_not_use_up_the_minute_window():
+    from mcp_server.server import allow_all
+
+    minute, day = RateLimiter(2, 60), RateLimiter(1, 86400)
+    assert allow_all([minute, day], "a")
+    assert not allow_all([minute, day], "a")  # day full
+    assert not allow_all([minute, day], "a")
+    assert minute.has_room("a")  # the two refusals were not counted against the minute

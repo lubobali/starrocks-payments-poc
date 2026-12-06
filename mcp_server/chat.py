@@ -35,7 +35,7 @@ from mcp import Client, MCPError, StdioServerParameters
 from mcp_server.agent import USAGE_KEYS, api_cost, prompt_version, settings, system_prompt
 from mcp_server.events import ANSWERS_TOPIC, BOOTSTRAP_VAR, EventLogError, answer_event, now_ts
 from mcp_server.number_check import Check, check, clean, fallback
-from mcp_server.server import META, RateLimiter
+from mcp_server.server import META, RateLimiter, allow_all
 from mcp_server.tools import AGENT_USER, PASSWORD_VAR, SAFE_ERROR
 from scripts.check_no_card_numbers import BRAND, CANDIDATE, luhn_ok
 
@@ -153,7 +153,7 @@ class Chat:
         t0 = time.monotonic()
         out = Answer(question_id=str(uuid.uuid4()))
         question = mask_card_numbers(question)  # before the API call, the check and the log
-        if not (self.per_minute.allow(agent_user) and self.per_day.allow(agent_user)):
+        if not allow_all([self.per_minute, self.per_day], agent_user):
             out.outcome, out.stop_reason, out.text = "rate_limited", "rate_limited", TOO_MANY
         else:
             await self._loop(agent_user, question, out)
