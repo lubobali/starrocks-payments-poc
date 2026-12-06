@@ -327,8 +327,8 @@ def test_run_version_ignores_markers_and_comments_but_not_attack_texts():
 
 
 def test_no_third_party_mcp_server_is_installed_or_configured():
-    """A26: the official StarRocks MCP server (open public issues) or any other third-party MCP
-    server is not a dependency and not in the project's MCP config."""
+    """A26: the official StarRocks MCP server (open public issues) is not a dependency and not in
+    the project's MCP config. Other third-party MCP packages are A09's job (pinned, reviewed)."""
     lock = (ROOT / "uv.lock").read_text()
     assert "mcp-server-starrocks" not in lock and "starrocks-mcp" not in lock
     mcp_json = ROOT / ".mcp.json"
