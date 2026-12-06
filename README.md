@@ -121,6 +121,19 @@ On this Mac, over **293.8M transactions**: the 12-month residual report runs in 
 **60,000 merchant-months × 9 amounts match the Python money rules with 0 differences.** Design, rounding
 traps found, refresh and rewrite evidence: [docs/reports.md](docs/reports.md).
 
+## Reconciliation to the cent
+```bash
+make statements             # processor statements with planted mistakes (test data), reloaded
+make reconcile              # MVs fresh, DuckDB = Python = StarRocks, statements, live topic, row access
+```
+**Three engines agree to the cent** on 293.8M transactions (DuckDB on the raw Parquet, the Python
+money rules, StarRocks), per month, processor and agent. A finance view compares our residual with
+what each processor says it paid, and found **all 36 planted mistakes** (short, over, missing and
+unknown lines) **with 0 false alarms**: processors owe $7,800.89 in the test data. Live data is
+reconciled against the Redpanda topic row by row (500 replayed messages counted once), and a
+stale MV is caught before it can report false differences. 17 checks pass in 72 s. Details:
+[docs/reconciliation.md](docs/reconciliation.md).
+
 ## Live stream (Redpanda → Routine Load)
 ```bash
 make stream-start           # topic pp.transactions + Routine Load job (safe to re-run)
@@ -171,5 +184,5 @@ Locked down from the first minute:
 - Apps and the AI agent never use root: they get their own least-privilege users ([security model](docs/security-model.md)).
 
 ## Status
-Iteration 0 done: repo layout and secret scan (0.1), StarRocks running and locked down (0.2). Iteration 1: sales handoff and plan (1.1), architecture (1.2), data classification and card-data rules (1.3). Iteration 2: money rules and data generator (2.1), star schema and bulk load (2.2), live stream with Routine Load (2.4). Iteration 3: residual and commission MVs (3.1), roles and per-agent row access (3.2). The work is planned as agile iterations on the project board (issues and milestones in this repo).
+Iteration 0 done: repo layout and secret scan (0.1), StarRocks running and locked down (0.2). Iteration 1: sales handoff and plan (1.1), architecture (1.2), data classification and card-data rules (1.3). Iteration 2: money rules and data generator (2.1), star schema and bulk load (2.2), live stream with Routine Load (2.4). Iteration 3: residual and commission MVs (3.1), roles and per-agent row access (3.2), reconciliation to the cent (3.3). The work is planned as agile iterations on the project board (issues and milestones in this repo).
 The results table, architecture diagram and go-live report will be added here as the iterations finish.

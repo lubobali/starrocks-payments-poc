@@ -45,6 +45,8 @@ def live_columns(schema: str) -> dict[str, list[str]]:
 
 
 def class_of(tables: dict, spec: dict, column: str) -> str | None:
+    if column in spec.get("derived", {}):  # computed in the view, classified in the view entry
+        return spec["derived"][column]
     for source in spec["sources"]:
         value = tables[source]["columns"].get(column)
         if value is not None:

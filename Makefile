@@ -1,5 +1,5 @@
 # PennyPerfect StarRocks: local stand-in for the customer's own cloud account.
-.PHONY: up down status sql lockdown version data-sample data-day schema security security-test load load-append data-history stream-start stream stream-check freshness money-check report
+.PHONY: up down status sql lockdown version data-sample data-day schema security security-test load load-append data-history stream-start stream stream-check freshness money-check report statements reconcile
 
 up:        ## start StarRocks (first start also locks it down) and wait until FE and BE are alive
 	scripts/up.sh
@@ -73,6 +73,16 @@ money-check:  ## SQL money = Python money: rounding helper, E1-E8 through the MV
 	uv run python scripts/test_div_round_sql.py
 	uv run python scripts/test_money_sql.py
 	uv run python scripts/verify_money.py full history
+
+statements:   ## processor statements with planted mistakes (12 full, 24 history), reloaded (card 3.3)
+	uv run python -m generator.cli --statements-only --statement-errors 12 --out data/full
+	uv run python -m generator.cli --statements-only --statement-errors 24 --out data/history
+	scripts/with_files_allowed.sh scripts/load_statements.sh full
+	scripts/with_files_allowed.sh scripts/load_statements.sh history
+
+reconcile:    ## money to the cent: MVs fresh, DuckDB = Python = StarRocks, statements, live topic, row access
+	uv run python scripts/reconcile.py
+	scripts/sr_sql.sh < sql/reports/statement_reconciliation.sql
 
 report:       ## the 12-month residual report (success criterion 1)
 	scripts/sr_sql.sh < sql/reports/residual_12m_by_processor.sql

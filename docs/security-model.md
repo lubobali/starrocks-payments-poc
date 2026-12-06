@@ -27,7 +27,7 @@ account details. Nobody uses root for daily work.
 | Role | Can | Users |
 |---|---|---|
 | `pp_agent` | SELECT on the 3 agent views | `agent_0001` … `agent_0300` (max 10 connections, 30 s query timeout each) |
-| `pp_finance` | the 2 finance views | `finance_demo` |
+| `pp_finance` | the 3 finance views | `finance_demo` |
 | `pp_finance_admin` | + `sv_fin_merchant_bank` | `finance_admin_demo` |
 | `pp_loader` | INSERT on the fact and dimension tables; no SELECT | `pp_loader` (Routine Load and batch loads) |
 | `db_admin` (built-in) | create and change tables, views, MVs | `pp_dba` (daily admin) |
@@ -45,6 +45,7 @@ account details. Nobody uses root for daily work.
 | `sv_my_earnings` | agent | own monthly sales, fees, net, residual, commission | other agents |
 | `sv_fin_earnings` | finance | all agents, with names | |
 | `sv_fin_transactions` | finance | all transactions, BIN | token |
+| `sv_fin_reconciliation` | finance | our residual vs what each processor paid, per merchant-month (card 3.3) | |
 | `sv_fin_merchant_bank` | finance admin | bank account token and last 4 | |
 
 Every view column takes the class of its source column in

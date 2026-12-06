@@ -235,7 +235,62 @@ def test_injected_statement_errors(tmp_path):
         (r["month"], r["merchant_id"]): r["residual_cents"]
         for r in pq.read_table(tmp_path / "control_totals.parquet").to_pylist()
     }
-    assert sum(st[k] != ct[k] for k in ct) == 3
+    assert sum(st.get(k) != ct[k] for k in ct) == 3  # one short, one over, one missing line
+
+
+def _statements(path):
+    return {
+        (r["statement_month"], r["processor_id"], r["merchant_id"]): r["residual_cents"]
+        for r in pq.read_table(path / "processor_residuals.parquet").to_pylist()
+    }
+
+
+def test_rebuild_statements_all_kinds_and_answer_key(out, tmp_path):
+    """Card 3.3: the answer key describes exactly how the statement differs from the truth."""
+    import shutil
+
+    from generator.cli import rebuild_statements
+    from generator.statements import ERROR_KINDS
+
+    for f in ("control_totals.parquet", "summary.json"):
+        shutil.copy(out / f, tmp_path / f)
+    key = rebuild_statements(tmp_path, statement_errors=8, seed=7)
+    assert sorted(e["kind"] for e in key) == sorted(ERROR_KINDS * 2)  # 2 of each kind
+    st = _statements(tmp_path)
+    truth = {
+        (r["month"], r["processor_id"], r["merchant_id"]): r["residual_cents"]
+        for r in pq.read_table(tmp_path / "control_totals.parquet").to_pylist()
+    }
+    found = {}
+    for k in truth.keys() | st.keys():
+        exp, paid = truth.get(k), st.get(k)
+        if exp != paid:
+            found[k] = (exp, paid, (paid or 0) - (exp or 0))
+    expected = {
+        (e["month"], e["processor_id"], e["merchant_id"]): (
+            e["expected_cents"], e["paid_cents"], e["difference_cents"])
+        for e in key
+    }  # fmt: skip
+    assert found == expected
+    for e in key:
+        if e["kind"] in ("SHORT", "OVER"):
+            assert 1 <= abs(e["difference_cents"]) <= 499
+            assert (e["difference_cents"] < 0) == (e["kind"] == "SHORT")
+    assert json.loads((tmp_path / "summary.json").read_text())["params"]["statement_errors"] == 8
+
+
+def test_rebuild_statements_repeatable_and_zero_means_truth(out, tmp_path):
+    import shutil
+
+    from generator.cli import rebuild_statements
+
+    shutil.copy(out / "control_totals.parquet", tmp_path / "control_totals.parquet")
+    a = rebuild_statements(tmp_path, statement_errors=5, seed=7)
+    b = rebuild_statements(tmp_path, statement_errors=5, seed=7)
+    assert a == b
+    rebuild_statements(tmp_path, statement_errors=0, seed=7)
+    assert not (tmp_path / "_injected_statement_errors.json").exists()
+    assert _statements(tmp_path) == _statements(out)
 
 
 def test_summary_written(out):

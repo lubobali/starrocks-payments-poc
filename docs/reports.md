@@ -108,4 +108,4 @@ queries: `ALTER MATERIALIZED VIEW <name> ACTIVE`. Alerting on this comes with mo
 ## Not in this card
 - MVs over Iceberg history in S3: v2, with AWS (the original card mentioned lake data).
 - Rate versioning (`valid_from`): v2.
-- Processor statement reconciliation (what processors paid vs these numbers): card 3.3.
+- Processor statement reconciliation (what processors paid vs these numbers): card 3.3, [reconciliation.md](reconciliation.md).

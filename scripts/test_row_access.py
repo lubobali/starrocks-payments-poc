@@ -41,7 +41,7 @@ CLOSED = "2026-12-01"  # first month the live stream writes to
 ME, OTHER = "agent_0054", "agent_0055"
 NO_SUCH_MERCHANT = 99_999_999
 AGENT_VIEWS = ["sv_my_merchants", "sv_my_transactions", "sv_my_earnings"]
-FIN_VIEWS = ["sv_fin_earnings", "sv_fin_transactions"]
+FIN_VIEWS = ["sv_fin_earnings", "sv_fin_transactions", "sv_fin_reconciliation"]
 RESTRICTED_VIEWS = ["sv_fin_merchant_bank"]
 
 PW = {}
@@ -173,6 +173,7 @@ def test_denied() -> None:
         "layer-1 MV": "SELECT count(*) FROM pennyperfect.mv_merchant_month",
         "finance earnings view": "SELECT count(*) FROM pp_secure.sv_fin_earnings",
         "finance transactions view": "SELECT count(*) FROM pp_secure.sv_fin_transactions",
+        "finance reconciliation view": "SELECT count(*) FROM pp_secure.sv_fin_reconciliation",
         "restricted bank view": "SELECT count(*) FROM pp_secure.sv_fin_merchant_bank",
         "statistics database": "SELECT count(*) FROM _statistics_.column_statistics",
         "GRANT to self": f"GRANT SELECT ON TABLE pennyperfect.fact_transactions TO USER '{ME}'@'%'",
@@ -321,7 +322,7 @@ def test_columns() -> None:
         t, c = line.split("\t")
         cols.setdefault(t, set()).add(c)
     planned = set(AGENT_VIEWS + FIN_VIEWS + RESTRICTED_VIEWS)
-    check(set(cols) == planned, "exactly the 6 planned views",
+    check(set(cols) == planned, f"exactly the {len(planned)} planned views",
           str(sorted(cols)))  # fmt: skip
     for t, cs in cols.items():
         check("card_token" not in cs, f"no card token in {t}")
@@ -370,6 +371,8 @@ def test_staff() -> None:
     )
     ok, out = run("finance_demo", "SELECT count(DISTINCT agent_id) FROM pp_secure.sv_fin_earnings")
     check(ok and out == n_agents, "finance sees every agent's earnings", out)
+    ok, out = run("finance_demo", "SELECT count(*) FROM pp_secure.sv_fin_reconciliation")
+    check(ok and int(out) > 0, "finance reads the reconciliation view", out[:80])
     ok, out = run("finance_demo", "SELECT count(*) FROM pp_secure.sv_fin_merchant_bank")
     check(not ok, "finance cannot read the bank account view", out[:80] if ok else "")
     ok, out = run("finance_admin_demo", "SELECT count(*) FROM pp_secure.sv_fin_merchant_bank")
@@ -378,6 +381,7 @@ def test_staff() -> None:
     check(not ok, "finance cannot read base tables")
     for q in ["SELECT count(*) FROM pennyperfect.fact_transactions",
               "SELECT count(*) FROM pp_secure.sv_fin_earnings",
+              "SELECT count(*) FROM pp_secure.sv_fin_reconciliation",
               "SELECT count(*) FROM pp_secure.sv_my_earnings"]:  # fmt: skip
         ok, out = run("pp_loader", q)
         check(not ok, f"loader cannot read: {q.split('FROM ')[1]}")

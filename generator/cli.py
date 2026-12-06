@@ -3,6 +3,10 @@ and control totals.
 
     uv run python -m generator.cli --merchants 10 --agents 3 --days 61 --out data/sample
     uv run python -m generator.cli --merchants 5000 --agents 300 --days 1 --out data/full
+    uv run python -m generator.cli --statements-only --statement-errors 12 --out data/full
+
+--statements-only rebuilds only processor_residuals.parquet (and the answer key) from the set's
+control totals, so the transactions stay byte for byte the same (card 3.3).
 """
 
 import argparse
@@ -162,6 +166,31 @@ def generate(
     return summary
 
 
+STATEMENTS_SEED_SALT = 33  # statements-only: its own random stream, not the one the data used
+
+
+def rebuild_statements(out: Path, statement_errors: int, seed: int = 42) -> list:
+    """Rewrite processor_residuals.parquet of an existing set with `statement_errors` mistakes.
+    Same arguments -> same file. Writes or removes the answer key; records it in summary.json."""
+    out = Path(out)
+    control = pq.read_table(out / "control_totals.parquet")
+    rng = np.random.default_rng([seed, STATEMENTS_SEED_SALT])
+    statements, injected = processor_statements(control, statement_errors, rng)
+    _write(statements, out / "processor_residuals.parquet")
+    key = out / "_injected_statement_errors.json"
+    if injected:
+        key.write_text(json.dumps(injected, indent=2))
+    else:
+        key.unlink(missing_ok=True)
+    summary_path = out / "summary.json"
+    if summary_path.exists():
+        summary = json.loads(summary_path.read_text())
+        summary["params"]["statement_errors"] = statement_errors
+        summary["params"]["statements_rebuilt_with_seed"] = [seed, STATEMENTS_SEED_SALT]
+        summary_path.write_text(json.dumps(summary, indent=2))
+    return injected
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     p.add_argument("--merchants", type=int, default=5000)
@@ -179,7 +208,12 @@ def main() -> None:
         "--statement-errors",
         type=int,
         default=0,
-        help="inject this many short payments into the processor statements",
+        help="inject this many statement mistakes (short, over, missing, unknown, in turn)",
+    )
+    p.add_argument(
+        "--statements-only",
+        action="store_true",
+        help="only rebuild processor_residuals.parquet of the existing set in --out",
     )
     p.add_argument("--first-id", type=int, default=1, help="first txn_id (history sets)")
     p.add_argument(
@@ -190,6 +224,11 @@ def main() -> None:
     )
     p.add_argument("--out", type=Path, required=True)
     a = p.parse_args()
+    if a.statements_only:
+        injected = rebuild_statements(a.out, a.statement_errors, a.seed)
+        kinds = sorted({e["kind"] for e in injected})
+        print(json.dumps({"statements": str(a.out), "mistakes": len(injected), "kinds": kinds}))
+        return
     s = generate(
         a.out,
         a.merchants,

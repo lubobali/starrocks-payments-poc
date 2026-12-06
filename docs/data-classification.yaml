@@ -267,3 +267,14 @@ views:
     audience: finance_admin
     sources: [dim_merchant]
     columns: [merchant_id, merchant_name, bank_account_token, bank_account_last4]
+  sv_fin_reconciliation:
+    audience: finance
+    sources: [mv_residual_commission, processor_residuals, dim_processor, dim_merchant]
+    columns: [month_start, processor_id, processor_name, merchant_id, merchant_name, expected_cents,
+              paid_cents, difference_cents, status]
+    # computed in the view (card 3.3), not copied from a source column
+    derived:
+      expected_cents: confidential
+      paid_cents: confidential
+      difference_cents: confidential
+      status: internal

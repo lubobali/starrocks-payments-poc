@@ -90,29 +90,64 @@ class MonthTotals:
         return pa.concat_tables(parts)
 
 
+ERROR_KINDS = ("SHORT", "OVER", "MISSING_LINE", "UNKNOWN_LINE")
+UNKNOWN_MERCHANT_BASE = 990_001  # never a real merchant id (those are 100001 ...)
+
+
 def processor_statements(control: pa.Table, errors: int, rng) -> tuple[pa.Table, list]:
     """What each processor reports it paid PennyPerfect. Equal to the truth unless `errors`
-    short payments are injected on purpose (for the reconciliation story in card 3.3)."""
+    statement mistakes are injected on purpose (for the reconciliation in card 3.3), taking turns
+    over the 4 kinds real statements have:
+    SHORT (paid 1-499 cents less), OVER (paid 1-499 cents more), MISSING_LINE (a merchant-month we
+    are owed for is not on the statement), UNKNOWN_LINE (a line for a merchant that is not ours).
+    The answer key has one entry per mistake: expected and paid cents (None = no line), and
+    difference = paid - expected (negative = we were paid too little)."""
     residual = control["residual_cents"].to_numpy().copy()
-    injected = []
-    if errors:
-        pick = rng.choice(len(residual), size=min(errors, len(residual)), replace=False)
-        short = rng.integers(1, 500, len(pick))
-        residual[pick] -= short
-        for i, s in zip(pick, short, strict=True):
-            injected.append(
-                {
-                    "month": control["month"][int(i)].as_py(),
-                    "merchant_id": control["merchant_id"][int(i)].as_py(),
-                    "short_cents": int(s),
-                }
-            )
+    keep = np.ones(len(residual), dtype=bool)
+    kinds = [ERROR_KINDS[i % 4] for i in range(errors)]
+    on_real = [k for k in kinds if k != "UNKNOWN_LINE"]
+    pick = rng.choice(len(residual), size=min(len(on_real), len(residual)), replace=False)
+    months, procs, mids = (control[c].to_pylist() for c in ("month", "processor_id", "merchant_id"))
+    injected, extra = [], {"statement_month": [], "processor_id": [], "merchant_id": [], "r": []}
+    for kind, i in zip(on_real, pick, strict=False):
+        i = int(i)
+        expected = int(residual[i])
+        if kind == "MISSING_LINE":
+            keep[i] = False
+            paid = None
+        else:
+            delta = int(rng.integers(1, 500))
+            residual[i] += -delta if kind == "SHORT" else delta
+            paid = int(residual[i])
+        injected.append({
+            "kind": kind, "month": months[i], "processor_id": procs[i], "merchant_id": mids[i],
+            "expected_cents": expected, "paid_cents": paid,
+            "difference_cents": (paid if paid is not None else 0) - expected,
+        })  # fmt: skip
+    for n in range(kinds.count("UNKNOWN_LINE")):
+        j = int(rng.integers(len(residual)))
+        paid = int(rng.integers(100, 50_000))
+        mid = UNKNOWN_MERCHANT_BASE + n
+        for key, v in zip(extra, (months[j], procs[j], mid, paid), strict=True):
+            extra[key].append(v)
+        injected.append({
+            "kind": "UNKNOWN_LINE", "month": months[j], "processor_id": procs[j],
+            "merchant_id": mid, "expected_cents": None, "paid_cents": paid,
+            "difference_cents": paid,
+        })  # fmt: skip
     table = pa.table(
         {
-            "statement_month": control["month"],
-            "processor_id": control["processor_id"],
-            "merchant_id": control["merchant_id"],
-            "residual_cents": pa.array(residual, pa.int64()),
+            "statement_month": control["month"].filter(pa.array(keep)),
+            "processor_id": control["processor_id"].filter(pa.array(keep)),
+            "merchant_id": control["merchant_id"].filter(pa.array(keep)),
+            "residual_cents": pa.array(residual[keep], pa.int64()),
         }
     )
+    if extra["r"]:
+        table = pa.concat_tables([table, pa.table({
+            "statement_month": pa.array(extra["statement_month"], table["statement_month"].type),
+            "processor_id": pa.array(extra["processor_id"], pa.int64()),
+            "merchant_id": pa.array(extra["merchant_id"], table["merchant_id"].type),
+            "residual_cents": pa.array(extra["r"], pa.int64()),
+        })])  # fmt: skip
     return table, injected
