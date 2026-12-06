@@ -50,7 +50,12 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
         run: |
           gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[].filename' > changed.txt
-          python3 scripts/pr_risk_tier.py --json < changed.txt > tier.json
+          if [ -f scripts/pr_risk_tier.py ]; then
+            python3 scripts/pr_risk_tier.py --json < changed.txt > tier.json
+          else
+            # The PR that adds the tier rules can't be judged by them: treat it as high.
+            echo '{"tier": "high", "reasons": ["the tier rules are not on the base branch yet (this PR adds them)"]}' > tier.json
+          fi
           cat tier.json
 
       - name: Label and explain (observe mode)
@@ -81,6 +86,7 @@ jobs:
     name: AI review (advice only)
     needs: risk-tier # the label exists before the AI may raise it
     if: >-
+      !cancelled() &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       !github.event.pull_request.draft
     runs-on: ubuntu-24.04
