@@ -16,6 +16,9 @@ services:
     volumes:
       - fe-meta:/data/deploy/starrocks/fe/meta
       - be-storage:/data/deploy/starrocks/be/storage
+      # Card 3.2: the audit log and the installed AuditLoader plugin survive a re-create.
+      - fe-log:/data/deploy/starrocks/fe/log
+      - fe-plugins:/data/deploy/starrocks/fe/plugins
       - ./data:/mnt/pennyperfect:ro
       # Memory split for a shared FE + BE container (docs/table-design.md): FE heap 1.5 GB, BE 3.5 GB.
       - ./config/starrocks/fe.conf:/data/deploy/starrocks/fe/conf/fe.conf:ro
@@ -52,4 +55,6 @@ services:
 volumes:
   fe-meta:
   be-storage:
+  fe-log:
+  fe-plugins:
   redpanda-data:

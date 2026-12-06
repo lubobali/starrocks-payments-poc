@@ -14,6 +14,8 @@ data/
 .env
 .env.*
 !.env.example
+# database user passwords (scripts/create_users.py)
+.secrets/
 
 # OS
 .DS_Store

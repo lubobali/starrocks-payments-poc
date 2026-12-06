@@ -12,7 +12,8 @@ SRC="file:///mnt/pennyperfect/$SET"
 
 files() { echo "FILES('path' = '$SRC/$1', 'format' = 'parquet')"; }
 
-run() { echo "loading $1"; shift; scripts/sr_sql.sh -D pennyperfect -e "$*"; }
+# Loads run as pp_loader (INSERT on the data tables only, card 3.2); LOAD_USER=root to override.
+run() { echo "loading $1"; shift; SR_USER=${LOAD_USER:-pp_loader} scripts/sr_sql.sh -D pennyperfect -e "$*"; }
 
 run dim_processor "INSERT INTO dim_processor (processor_id, processor_name, markup_bps, share_bps, chargeback_cost_cents)
   SELECT processor_id, processor_name, markup_bps, share_bps, chargeback_cost_cents FROM $(files dim_processor.parquet)"

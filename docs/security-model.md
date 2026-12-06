@@ -1,0 +1,159 @@
+# Security model: roles and per-agent row access (card 3.2)
+
+> Who can see what in StarRocks, how it is enforced, how it was tested, and what changes in
+> production. StarRocks **4.1.8** (open source), tested on this Mac, Dec 5, 2026.
+
+## The rule in one line
+A sales agent (or the AI agent asking for them) sees **only their own merchants, transactions and
+earnings**. Finance sees everyone's money but never a card token. Only a finance admin sees bank
+account details. Nobody uses root for daily work.
+
+## How it is enforced
+- **Secure views in their own database, `pp_secure`.** People get SELECT on named views only, never on
+  the tables in `pennyperfect` and never `ALL VIEWS`, so a new view is closed until someone grants it.
+  A view reads the tables with its owner's rights (SECURITY NONE, the default), so SELECT on the view
+  is enough.
+- **Agent views filter by who is asking.** Inside a view, `current_user()` is the user running the
+  query. Each agent view joins to `dim_agent` on `db_user = <the login name>` and `status = 'active'`.
+  An unknown or inactive user gets 0 rows, never an error.
+- **A wall around the filter.** The filter sits in a sub-query that ends with
+  `LIMIT 9223372036854775807` (no real limit). Without it, StarRocks may run the caller's own WHERE
+  before the security join, and a WHERE that raises an error on one hidden value tells the caller that
+  the value exists (found in testing; see "Side channel" below). The LIMIT keeps the caller's filters
+  outside. Cost: November transactions for one agent 0.03 s → 0.25 s (median), still far below 1 s.
+- **Least-privilege roles**, each user has its role as the default role (a granted role that is not
+  active gives nothing).
+
+| Role | Can | Users |
+|---|---|---|
+| `pp_agent` | SELECT on the 3 agent views | `agent_0001` … `agent_0300` (max 10 connections, 30 s query timeout each) |
+| `pp_finance` | the 2 finance views | `finance_demo` |
+| `pp_finance_admin` | + `sv_fin_merchant_bank` | `finance_admin_demo` |
+| `pp_loader` | INSERT on the fact and dimension tables; no SELECT | `pp_loader` (Routine Load and batch loads) |
+| `db_admin` (built-in) | create and change tables, views, MVs | `pp_dba` (daily admin) |
+| `pp_audit_loader` | INSERT on the audit table | `pp_audit_loader` (the AuditLoader plugin) |
+| `pp_auditor` | SELECT on the audit table | `security_auditor_demo` |
+| (none) | `IMPERSONATE` on each agent user, nothing else | `pp_mcp_gateway` (the MCP server) |
+| `root` | users and grants only | password in `.env`; not for daily work |
+
+## The views
+
+| View | Who | What | Never |
+|---|---|---|---|
+| `sv_my_merchants` | agent | own merchants, processor, pricing plan | bank account |
+| `sv_my_transactions` | agent | own transactions, card brand and last 4 | token, BIN, agent id |
+| `sv_my_earnings` | agent | own monthly sales, fees, net, residual, commission | other agents |
+| `sv_fin_earnings` | finance | all agents, with names | |
+| `sv_fin_transactions` | finance | all transactions, BIN | token |
+| `sv_fin_merchant_bank` | finance admin | bank account token and last 4 | |
+
+Every view column takes the class of its source column in
+[data-classification.yaml](data-classification.yaml) (`views:`).
+`scripts/check_schema_classification.py` checks the live views against it: no card token in any view,
+no Restricted column and no BIN in agent views, no Restricted column in finance views.
+
+## The AI agent: one gateway, many users
+The MCP server (card 4.2) logs in as `pp_mcp_gateway`, which can read nothing itself. For each
+question it runs `EXECUTE AS agent_xxxx WITH NO REVERT` for the agent who asked, so the same views and
+tests apply to the AI as to a person. After the switch it cannot switch back or switch to another
+agent. The audit log records both names (`user = pp_mcp_gateway`, `authorizedUser = agent_xxxx`).
+This is the pattern StarRocks documents for running AI-written SQL "as the person who asked".
+
+**Untrusted people get no SQL login.** Agents reach data only through the MCP server's fixed tools.
+The agent users have passwords for tests only; in production they would have none (gateway only) or
+sign in through SSO.
+
+## SQL blacklist: an extra layer
+In 4.1.8 the `FILES()` table function has no privilege check of its own, and it can read files that
+StarRocks itself can read, not only the load folder. Part of this is public (StarRocks issue #79980);
+we reported the rest privately to the vendor, so no details here until it is fixed.
+
+- A SQL blacklist rule blocks `FILES(` for every user, root too (`scripts/sql_blacklist.sh on|off|status`).
+  It is an FE setting (`enable_sql_blacklist` in `config/starrocks/fe.conf`), so a user cannot turn it off
+  for their session. Rule and setting survive a restart (tested).
+- Admin loads turn it off only for the load: `scripts/with_files_allowed.sh` turns it on again when the
+  command ends, also when it fails (tested). `make load` and `make load-append` use it, and load as
+  `pp_loader`, not root.
+- **Known limit:** the blacklist is a text match, not a privilege. We know of a way around it, so it
+  protects only together with the rule above: no SQL login for untrusted people. Finance and admin
+  SQL users are trusted staff today; give them SQL access only after the fix.
+
+## Audit
+- FE audit log modules `slow_query,query,connection`, JSON format, on the named volume `fe-log`.
+  Every login is logged, including failed ones (`state ERR`, "authentication failed").
+- **AuditLoader 5.0.0** (official zip, sha256 checked by `scripts/audit_setup.sh`) loads the log into
+  `starrocks_audit_db__.starrocks_audit_tbl__` every 60 s, queryable with SQL by `security_auditor_demo`.
+  Daily partitions, kept 18 months. The plugin folder is on the named volume `fe-plugins`.
+- No password appears in the log file or the table (CREATE / ALTER USER tested).
+- **No lockout in StarRocks:** failed logins are found in the audit table (security watcher, card 6.1).
+  In production, logins go through SSO/LDAP, which has the lockout.
+
+## Routine Load moved off root
+A Routine Load job runs as its creator, and that cannot be changed. `scripts/stream_handover.py`
+pauses the job, records its last offsets and final counts in `pennyperfect.ops_stream_jobs`, stops it,
+and creates the same job as `pp_loader` starting at the next offset of every partition.
+`scripts/stream_check.py` checks every generation. Done **with live traffic** (2,250 sales sent during
+the switch):
+
+```
+ok   generation 1 (ran as root): consumed 95649 = loaded 95619 + rejected 23 + uncounted 7 (reviewed 7)
+generation 2 (pp_loader): consumed 2250, loaded 2250, lag 0
+OK: sent = loaded + rejected + filtered + waiting
+```
+(The 7 uncounted are the cut-off messages from the card 2.4 drill, found and reviewed then.) New
+clusters create the job as `pp_loader` from the start (`make stream-start`).
+
+## Test results (Dec 5, 2026)
+`make security-test` runs all of these.
+
+| Test | Result |
+|---|---|
+| Every agent, every view: 300 agents × 3 views × 6 numbers = base data for that agent | 0 differences (66 s) |
+| All agents together = company total (merchants, transactions, sales, net, residual, commission) | equal |
+| Denied: base tables, MVs, finance and bank views, statistics, GRANT to self, SET ROLE, EXECUTE AS another agent, CREATE / INSERT / DROP / ALTER, CREATE USER, another user's password, audit table | all denied |
+| Bypass tries (joins, sub-queries, UNION, OR 1=1, another agent's merchant id) | only own rows |
+| Side-channel probes (8 error-raising functions × 3 agent views, plus a timing probe), each against a control case | no difference |
+| Columns: bank account only in the admin view, no token anywhere, BIN in finance only | pass |
+| Unknown user, inactive agent | 0 rows |
+| Finance sees all 300 agents; loader can insert but not read | pass |
+| Gateway: nothing itself, any agent via EXECUTE AS, no second switch | pass |
+| `scripts/test_row_access.py` total | **104 passed, 0 failed** |
+| `scripts/test_audit.py` (failed login, denied read, gateway, no password, volumes) | **8 passed, 0 failed** |
+| Container re-created: audit log, plugin, blacklist, stream job all still there | pass |
+
+### Side channel found and fixed
+Before the LIMIT wall, a query on `sv_my_merchants` with a WHERE that raises an error only for one
+merchant id failed for another agent's merchant and returned normally for an id that does not exist.
+So an agent could test which merchant ids exist elsewhere, one by one. With the wall, both cases give
+the same answer on all 3 agent views. The probes stay in the test suite.
+
+### Speed through the views
+`scripts/time_secure_views.py`, busiest agent (agent_0054), median of 10 runs after a warm-up:
+
+| Question | Through the view | Root on the base table |
+|---|---|---|
+| November commission by merchant | 0.04 s | 0.02 s |
+| 12 months of commission by month | 0.04 s | 0.02 s |
+| November sales by merchant (raw transactions) | 0.25 s (worst 0.43) | 0.03 s |
+| One merchant's last 20 transactions | 0.08 s | 0.03 s |
+
+All below the 1 s target. The raw-transaction question pays for the wall; the earnings questions read
+the MV and barely notice it.
+
+## Production path
+- **Logins:** SSO for people; the gateway for the AI agent; no SQL login for untrusted users.
+- **StarRocks's paid row access and masking policies** (CelerData / PhoenixAI) could replace some views,
+  but a policy cannot be put on a table that is the base of a materialized view. `fact_transactions` is
+  the base of both money MVs, so the views stay for it; policies fit the dimension tables and the MVs.
+- **The `FILES()` gap:** apply the vendor fix when it ships; keep the blacklist until then.
+- The same test suite runs against production after every change to roles or views.
+
+## Files
+- `sql/08_security.sql` (views, roles, grants), `sql/09_audit.sql` (audit table), `sql/10_ops.sql`
+  (job history)
+- `scripts/create_users.py` (users, passwords into git-ignored `.secrets/db_users.env`, mode 600)
+- `scripts/sql_blacklist.sh`, `scripts/with_files_allowed.sh`, `scripts/audit_setup.sh`,
+  `scripts/stream_handover.py`
+- Tests: `scripts/test_row_access.py`, `scripts/test_audit.py`, `scripts/time_secure_views.py`,
+  `scripts/check_schema_classification.py`
+- `make security` sets it all up on a new cluster (after `make schema` and a load).

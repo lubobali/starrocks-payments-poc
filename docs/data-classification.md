@@ -17,12 +17,18 @@ the generator (2.1) and the live StarRocks schema (2.2) against it.
 | **Restricted** | merchant bank account token and last 4 | finance admins only, through one restricted view | nowhere else: no agent view, no logs, no exports, no AI | never |
 
 Rules that apply to every class:
-- **Least access.** Users get SELECT on views, never on base tables. Open-source StarRocks has no
-  column-level grant ([privileges](https://docs.starrocks.io/docs/administration/user_privs/authorization/privilege_item/)),
-  so **views are how columns are controlled**: a column that is not in a view cannot be read through it.
+- **Least access.** Users get SELECT on views, never on base tables. The documented grants are per
+  table or view ([privileges](https://docs.starrocks.io/docs/administration/user_privs/authorization/privilege_item/));
+  4.1.8 also has a column-privilege FE setting (`authorization_enable_column_level_privilege`, off by
+  default) that we do not use. **Views are how columns are controlled**: a column that is not in a view
+  cannot be read through it.
 - **Row ownership.** An agent's views return only that agent's merchants and earnings (card 3.2).
   Native row access and masking policies exist only in the commercial product, not in open-source
   StarRocks, so this is done with secure views.
+- **Agent identity.** Each agent has one StarRocks user, named in `dim_agent.db_user`
+  (`agent_0001` ...). Views match `current_user()` to it, and only `status = 'active'` agents see
+  rows. The AI agent's gateway switches to the asking agent's user (`EXECUTE AS`), so it is filtered
+  the same way. [Security model](security-model.md).
 - **Money** is stored in integer cents (`*_cents`), never floating point, and is Confidential.
 
 ## Card data
@@ -74,7 +80,7 @@ Why these choices:
 | `fact_transactions` | 18 months | daily partitions; older partitions dropped automatically (partition time-to-live, exact property checked against the docs in 2.2) |
 | `processor_residuals` | 18 months | monthly partitions dropped |
 | `dim_merchant`, `dim_agent` | while active, then 18 months | delete by key (Primary Key tables) |
-| `mcp_call_log`, `starrocks_audit_log` | 18 months | partitions dropped |
+| `mcp_call_log`, `starrocks_audit_db__.starrocks_audit_tbl__` (audit log, 3.2) | 18 months | daily partitions dropped (`partition_retention_condition`) |
 | Redpanda topic `pp.transactions` (same fields as `fact_transactions`) | 7 days | topic retention (`retention.ms`); also how long a paused load can wait |
 | `dim_processor`, `dim_pricing_plan` | kept (pricing versioned) | not removed |
 

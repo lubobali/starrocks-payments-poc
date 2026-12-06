@@ -70,3 +70,22 @@ def test_bank_details_are_restricted():
     for table, name, cls, _ in columns():
         if name.startswith("bank_"):
             assert cls == "restricted", f"{table}.{name}"
+
+
+def test_views_follow_their_audience_rules():
+    """Secure views (3.2): every column is classified in a source table, the card token is in no
+    view, agent views have no Restricted column and no BIN, finance views no Restricted column."""
+    import sys
+
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import check_schema_classification as checker
+
+    for name, spec in DOC["views"].items():
+        assert spec["audience"] in {"agent", "finance", "finance_admin"}, name
+        assert checker.view_problems(name, spec, DOC["tables"]) == [], name
+
+
+def test_bank_account_only_in_the_restricted_view():
+    for name, spec in DOC["views"].items():
+        has_bank = any(c.startswith("bank_") for c in spec["columns"])
+        assert has_bank == (spec["audience"] == "finance_admin"), name

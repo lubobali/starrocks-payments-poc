@@ -1,5 +1,5 @@
 # PennyPerfect StarRocks: local stand-in for the customer's own cloud account.
-.PHONY: up down status sql lockdown version data-sample data-day schema load load-append data-history stream-start stream stream-check freshness money-check report
+.PHONY: up down status sql lockdown version data-sample data-day schema security security-test load load-append data-history stream-start stream stream-check freshness money-check report
 
 up:        ## start StarRocks (first start also locks it down) and wait until FE and BE are alive
 	scripts/up.sh
@@ -28,12 +28,24 @@ data-sample:  ## small data set for tests and hand checks: 10 merchants, Oct-Nov
 data-day:     ## one full day at real size: 5,000 merchants, ~2M transactions
 	uv run python -m generator.cli --merchants 5000 --agents 300 --start 2026-10-01 --days 1 --out data/day
 
-schema:       ## create the database and tables (safe to re-run)
+schema:       ## create the database, tables, MVs, secure views and roles (safe to re-run)
 	scripts/apply_sql.sh
+
+security:     ## users per agent and staff, audit table loader, SQL blacklist (safe to re-run; after schema + load)
+	scripts/sr_sql.sh < sql/08_security.sql
+	uv run python scripts/create_users.py
+	scripts/audit_setup.sh
+	scripts/sql_blacklist.sh on
+
+security-test: ## row access for all 300 agents, attacks, audit trail, classification, speed through the views
+	uv run python scripts/test_row_access.py
+	uv run python scripts/test_audit.py
+	uv run python scripts/check_schema_classification.py
+	uv run python scripts/time_secure_views.py
 
 load:         ## replace the loaded data with data/$(SET), then verify it: make load SET=sample
 	scripts/reset_data.sh
-	scripts/load.sh $(SET)
+	scripts/with_files_allowed.sh scripts/load.sh $(SET)
 	uv run python scripts/verify_load.py $(SET)
 	uv run python scripts/check_schema_classification.py
 
@@ -42,7 +54,7 @@ data-history: ## 10 months of older history at 25% volume, same merchants (for t
 	  --per-merchant-day 100 --seed 42 --first-id 200000000 --dims-start 2026-10-01 --out data/history
 
 load-append:  ## add data/$(SET) next to the loaded data (nothing emptied), then verify it
-	scripts/load_append.sh $(SET)
+	scripts/with_files_allowed.sh scripts/load_append.sh $(SET)
 	uv run python scripts/verify_load.py $(SET)
 
 stream-start: ## create the topic and the Routine Load job (safe to re-run)

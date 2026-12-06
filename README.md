@@ -134,6 +134,22 @@ guarded: a text amount `"12.50"` loaded as 12 cents, cut-off messages counted no
 freezes its creator's time zone. Design and results: [ADR 0002](docs/adr/0002-live-stream.md). What to
 do when the job pauses: [runbook](docs/runbook.md).
 
+## Who can see what (roles and secure views)
+```bash
+make security               # 300 agent users + staff users, audit table loader, SQL blacklist
+make security-test          # every agent's rows, attacks, audit trail, classification, speed
+```
+Each sales agent has their own StarRocks user and sees **only their own merchants, transactions and
+earnings**, through views in `pp_secure` that filter by who is asking. The AI agent will use one
+gateway login that switches to the asking agent's user (`EXECUTE AS`), so it gets exactly the same
+rows. Tested for **all 300 agents: 0 differences**, the sum over all agents = the company total, and
+**104 attack and access checks pass** (denied tables, bypass tries, error side channels, columns,
+unknown and inactive users). Testing found an error side channel in the first view design; it is
+closed and the probes stay in the suite. Agent questions run in **0.04-0.25 s** through the views.
+Every login (failed ones too) and every denied query is in the audit log and in a SQL audit table.
+The live stream now runs as a loader user, not root, with no loss across the switch. Details and
+the production path: [docs/security-model.md](docs/security-model.md).
+
 ## Run StarRocks locally
 StarRocks **4.1.8** (`starrocks/allin1-ubuntu:4.1.8`, pinned by digest in `compose.yaml`), one FE and one BE
 in Docker. The Mac stands in for PennyPerfect's own cloud account. Docker needs at least 4 GB of memory.
@@ -152,8 +168,8 @@ Locked down from the first minute:
 - The password is passed to the client by environment variable name, so it never appears on a command line,
   in `ps` or in shell history.
 - Ports 9030 (SQL), 8030 (FE HTTP) and 8040 (BE HTTP) listen on 127.0.0.1 only.
-- Apps and the AI agent will never use root: they get their own read-only users (card 3.2).
+- Apps and the AI agent never use root: they get their own least-privilege users ([security model](docs/security-model.md)).
 
 ## Status
-Iteration 0 done: repo layout and secret scan (0.1), StarRocks running and locked down (0.2). Iteration 1: sales handoff and plan (1.1), architecture (1.2), data classification and card-data rules (1.3). Iteration 2: money rules and data generator (2.1), star schema and bulk load (2.2), live stream with Routine Load (2.4). Iteration 3: residual and commission MVs (3.1). The work is planned as agile iterations on the project board (issues and milestones in this repo).
+Iteration 0 done: repo layout and secret scan (0.1), StarRocks running and locked down (0.2). Iteration 1: sales handoff and plan (1.1), architecture (1.2), data classification and card-data rules (1.3). Iteration 2: money rules and data generator (2.1), star schema and bulk load (2.2), live stream with Routine Load (2.4). Iteration 3: residual and commission MVs (3.1), roles and per-agent row access (3.2). The work is planned as agile iterations on the project board (issues and milestones in this repo).
 The results table, architecture diagram and go-live report will be added here as the iterations finish.

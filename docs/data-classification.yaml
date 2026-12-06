@@ -139,15 +139,131 @@ tables:
       result_row_count: internal
       outcome: internal
 
-  starrocks_audit_log:
-    description: StarRocks audit log loaded into a table (AuditLoader). Holds full SQL text.
-    retention: 18 months
+  mv_merchant_month:
+    description: Materialized view (3.1). Per month x processor x merchant x agent - counts, sales,
+      refunds, chargebacks, merchant fee and processor cost under the money rules.
+    retention: 18 months, by monthly partition
     columns:
-      query_id: internal
-      event_ts: internal
-      db_user: internal
-      client_ip: internal
+      month_start: internal
+      processor_id: internal
+      merchant_id: internal
+      agent_id: internal
+      txn_count: internal
+      amount_cents: confidential
+      sales_cents: confidential
+      refunds_cents: confidential
+      chargebacks_cents: confidential
+      merchant_fee_cents: confidential
+      processor_cost_cents: confidential
+
+  mv_residual_commission:
+    description: Materialized view (3.1) on mv_merchant_month. Net, residual and agent commission
+      per month x processor x merchant. The residual report and the agent earnings view read it.
+    retention: 18 months, by monthly partition
+    columns:
+      month_start: internal
+      processor_id: internal
+      merchant_id: internal
+      agent_id: internal
+      txn_count: internal
+      sales_cents: confidential
+      refunds_cents: confidential
+      chargebacks_cents: confidential
+      merchant_fee_cents: confidential
+      processor_cost_cents: confidential
+      net_cents: confidential
+      residual_cents: confidential
+      commission_cents: confidential
+
+  ops_stream_jobs:
+    description: One row per generation of the Routine Load job, with its final counts (3.2), so the
+      no-loss check stays exact when a job is replaced.
+    retention: kept
+    columns:
+      generation: internal
+      job_name: internal
+      created_by: internal
+      topic: internal
+      start_offsets: internal
+      end_offsets: internal
+      loaded_rows: internal
+      rejected_rows: internal
+      filtered_rows: internal
+      reviewed_uncounted: internal
+      started_at: internal
+      stopped_at: internal
+      note: internal
+
+  starrocks_audit_tbl__:
+    database: starrocks_audit_db__
+    description: The StarRocks audit log as a table, loaded by AuditLoader (3.2). Column names are the
+      plugin's. Holds full SQL text and error messages, so those are Confidential.
+    retention: 18 months, by daily partition
+    columns:
+      queryId: internal
+      timestamp: internal
+      queryType: internal
+      clientIp: internal
+      user: internal
+      authorizedUser: internal
+      resourceGroup: internal
+      catalog: internal
+      db: internal
       state: internal
-      query_time_ms: internal
-      scan_rows: internal
+      errorCode: internal
+      errorMessage: confidential
+      queryTime: internal
+      scanBytes: internal
+      scanRows: internal
+      returnRows: internal
+      cpuCostNs: internal
+      memCostBytes: internal
+      stmtId: internal
+      isQuery: internal
+      feIp: internal
       stmt: confidential
+      digest: internal
+      planCpuCosts: internal
+      planMemCosts: internal
+      pendingTimeMs: internal
+      candidateMVs: internal
+      hitMvs: internal
+      QueriedRelations: internal
+      warehouse: internal
+
+# Secure views (3.2), database pp_secure. Each column takes the class of the same column in the first
+# source table that has it. audience: agent (own rows only), finance, finance_admin (Restricted).
+# Rules (scripts/check_schema_classification.py and tests): no card_token in any view; agent views
+# have no Restricted column and no card_bin; finance views have no Restricted column.
+views:
+  sv_my_merchants:
+    audience: agent
+    sources: [dim_merchant, dim_processor]
+    columns: [merchant_id, merchant_name, mcc, city, state, processor_id, processor_name,
+              pricing_plan_id, signup_date, status]
+  sv_my_transactions:
+    audience: agent
+    sources: [fact_transactions]
+    columns: [txn_id, txn_date, txn_ts, merchant_id, processor_id, txn_type, currency, amount_cents,
+              original_txn_id, card_brand, card_last4]
+  sv_my_earnings:
+    audience: agent
+    sources: [mv_residual_commission]
+    columns: [month_start, processor_id, merchant_id, txn_count, sales_cents, refunds_cents,
+              chargebacks_cents, merchant_fee_cents, processor_cost_cents, net_cents, residual_cents,
+              commission_cents]
+  sv_fin_earnings:
+    audience: finance
+    sources: [mv_residual_commission, dim_processor, dim_merchant, dim_agent]
+    columns: [month_start, processor_id, processor_name, merchant_id, merchant_name, agent_id,
+              agent_name, txn_count, sales_cents, refunds_cents, chargebacks_cents,
+              merchant_fee_cents, processor_cost_cents, net_cents, residual_cents, commission_cents]
+  sv_fin_transactions:
+    audience: finance
+    sources: [fact_transactions]
+    columns: [txn_id, txn_date, txn_ts, merchant_id, processor_id, agent_id, txn_type, currency,
+              amount_cents, original_txn_id, card_brand, card_bin, card_last4]
+  sv_fin_merchant_bank:
+    audience: finance_admin
+    sources: [dim_merchant]
+    columns: [merchant_id, merchant_name, bank_account_token, bank_account_last4]

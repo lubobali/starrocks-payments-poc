@@ -1,0 +1,118 @@
+-- Least privilege and per-agent row access (card 3.2). Safe to re-run. Run as root (user_admin).
+-- Users and passwords are made by scripts/create_users.sh, never in a SQL file.
+--
+-- Open-source StarRocks has no row access policies, no masking policies and no documented column
+-- grants, so secure views do both jobs: a column that is not in a view cannot be read through it,
+-- and each agent view keeps only the rows of the agent who is running the query.
+-- Docs: https://docs.starrocks.io/docs/sql-reference/sql-statements/View/CREATE_VIEW/ (SECURITY NONE,
+-- v3.4.1+: SELECT on the view is enough, no grant on its tables) and
+-- https://docs.starrocks.io/docs/administration/user_privs/authorization/privilege_item/
+--
+-- Who is asking: current_user() inside a view is the user running the query, tested on 4.1.8
+-- ('agent_0054'@'%'). The user part is matched to dim_agent.db_user, and only active agents match.
+-- An unknown or inactive user gets 0 rows, not an error.
+-- Column classes: docs/data-classification.yaml (views section), checked by
+-- scripts/check_schema_classification.py.
+
+CREATE DATABASE IF NOT EXISTS pp_secure;
+USE pp_secure;
+
+-- ---------- Agent views: own rows only ----------
+-- The security filter sits inside a sub-query with a LIMIT no table reaches. Without it, StarRocks
+-- pushes the caller's own WHERE clause below the security join, so it also runs on other agents'
+-- rows, and a filter that fails only on a hidden row reveals that the row exists (tested on 4.1.8;
+-- scripts/test_row_access.py keeps probing it). The optimizer does not move filters through a LIMIT.
+-- Cost: the caller's date filter is no longer pushed into the scan (agent November query
+-- 0.1 s -> 0.4 s; docs/security-model.md). Not a StarRocks guarantee, so the probes are permanent.
+
+-- The agent's merchants. No bank account (Restricted).
+CREATE OR REPLACE VIEW sv_my_merchants SECURITY NONE AS
+SELECT * FROM (
+    SELECT m.merchant_id, m.merchant_name, m.mcc, m.city, m.state,
+           m.processor_id, p.processor_name, m.pricing_plan_id, m.signup_date, m.status
+    FROM pennyperfect.dim_merchant m
+    JOIN pennyperfect.dim_processor p ON p.processor_id = m.processor_id
+    JOIN pennyperfect.dim_agent a ON a.agent_id = m.agent_id
+    WHERE a.status = 'active'
+      AND a.db_user = regexp_extract(current_user(), '^''([^'']+)''@', 1)
+    LIMIT 9223372036854775807
+) own;
+
+-- The agent's transactions. Card: brand and last 4 only; no token, no BIN (ADR 0001).
+CREATE OR REPLACE VIEW sv_my_transactions SECURITY NONE AS
+SELECT * FROM (
+    SELECT t.txn_id, t.txn_date, t.txn_ts, t.merchant_id, t.processor_id, t.txn_type, t.currency,
+           t.amount_cents, t.original_txn_id, t.card_brand, t.card_last4
+    FROM pennyperfect.fact_transactions t
+    JOIN pennyperfect.dim_agent a ON a.agent_id = t.agent_id
+    WHERE a.status = 'active'
+      AND a.db_user = regexp_extract(current_user(), '^''([^'']+)''@', 1)
+    LIMIT 9223372036854775807
+) own;
+
+-- The agent's earnings per merchant and month, from the 3.1 money MV.
+CREATE OR REPLACE VIEW sv_my_earnings SECURITY NONE AS
+SELECT * FROM (
+    SELECT r.month_start, r.processor_id, r.merchant_id, r.txn_count, r.sales_cents,
+           r.refunds_cents, r.chargebacks_cents, r.merchant_fee_cents, r.processor_cost_cents,
+           r.net_cents, r.residual_cents, r.commission_cents
+    FROM pennyperfect.mv_residual_commission r
+    JOIN pennyperfect.dim_agent a ON a.agent_id = r.agent_id
+    WHERE a.status = 'active'
+      AND a.db_user = regexp_extract(current_user(), '^''([^'']+)''@', 1)
+    LIMIT 9223372036854775807
+) own;
+
+-- ---------- Finance views: all agents ----------
+
+-- Earnings of every agent, with names.
+CREATE OR REPLACE VIEW sv_fin_earnings SECURITY NONE AS
+SELECT r.month_start, r.processor_id, p.processor_name, r.merchant_id, m.merchant_name,
+       r.agent_id, a.agent_name, r.txn_count, r.sales_cents, r.refunds_cents,
+       r.chargebacks_cents, r.merchant_fee_cents, r.processor_cost_cents, r.net_cents,
+       r.residual_cents, r.commission_cents
+FROM pennyperfect.mv_residual_commission r
+JOIN pennyperfect.dim_processor p ON p.processor_id = r.processor_id
+JOIN pennyperfect.dim_merchant m ON m.merchant_id = r.merchant_id
+JOIN pennyperfect.dim_agent a ON a.agent_id = r.agent_id;
+
+-- Every transaction. BIN for finance; the card token is in no view at all.
+CREATE OR REPLACE VIEW sv_fin_transactions SECURITY NONE AS
+SELECT txn_id, txn_date, txn_ts, merchant_id, processor_id, agent_id, txn_type, currency,
+       amount_cents, original_txn_id, card_brand, card_bin, card_last4
+FROM pennyperfect.fact_transactions;
+
+-- ---------- Restricted: finance admins only ----------
+
+-- Merchant payout accounts (Restricted). The only place the bank account can be read.
+CREATE OR REPLACE VIEW sv_fin_merchant_bank SECURITY NONE AS
+SELECT merchant_id, merchant_name, bank_account_token, bank_account_last4
+FROM pennyperfect.dim_merchant;
+
+-- ---------- Roles ----------
+-- A view replaced by CREATE OR REPLACE keeps its grants (tested on 4.1.8). Grants are per named
+-- view, never ALL VIEWS, so a new view is closed until someone grants it on purpose.
+
+CREATE ROLE IF NOT EXISTS pp_agent;
+GRANT SELECT ON VIEW pp_secure.sv_my_merchants TO ROLE pp_agent;
+GRANT SELECT ON VIEW pp_secure.sv_my_transactions TO ROLE pp_agent;
+GRANT SELECT ON VIEW pp_secure.sv_my_earnings TO ROLE pp_agent;
+
+CREATE ROLE IF NOT EXISTS pp_finance;
+GRANT SELECT ON VIEW pp_secure.sv_fin_earnings TO ROLE pp_finance;
+GRANT SELECT ON VIEW pp_secure.sv_fin_transactions TO ROLE pp_finance;
+
+CREATE ROLE IF NOT EXISTS pp_finance_admin;
+GRANT pp_finance TO ROLE pp_finance_admin;
+GRANT SELECT ON VIEW pp_secure.sv_fin_merchant_bank TO ROLE pp_finance_admin;
+
+-- Loads only: write the data tables, read nothing. Enough for INSERT ... FROM FILES() and for
+-- creating and running the Routine Load job (tested on 4.1.8).
+CREATE ROLE IF NOT EXISTS pp_loader;
+GRANT INSERT ON TABLE pennyperfect.fact_transactions TO ROLE pp_loader;
+GRANT INSERT ON TABLE pennyperfect.processor_residuals TO ROLE pp_loader;
+GRANT INSERT ON TABLE pennyperfect.dim_merchant TO ROLE pp_loader;
+GRANT INSERT ON TABLE pennyperfect.dim_agent TO ROLE pp_loader;
+GRANT INSERT ON TABLE pennyperfect.dim_processor TO ROLE pp_loader;
+GRANT INSERT ON TABLE pennyperfect.dim_pricing_plan TO ROLE pp_loader;
+GRANT INSERT ON TABLE pennyperfect.dim_interchange TO ROLE pp_loader;

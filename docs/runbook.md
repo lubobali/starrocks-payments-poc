@@ -72,3 +72,29 @@ did not get in as 12 cents).
 | `strict_mode` | true | ... but it still loaded the text `"12.50"` into BIGINT as **12**; hence the money guard |
 | money guard | `amount_cents = if(regexp(amount_raw, '^-?[0-9]{1,15}$'), CAST(...), NULL)` | only whole cents pass; anything else is a counted error |
 | `timezone` | UTC | without it the job freezes the creator's session time zone; from an Asia/Shanghai session an Oct 31 23:59:59 sale landed in November |
+
+## 2. Replace the Routine Load job (new owner, or after STOP) without losing a message
+
+**Seen in:** card 3.2, Dec 5, 2026: the job was moved from root to `pp_loader` while 25 sales a
+second were arriving. A job always runs as its creator and that cannot be changed, and a STOPPED job
+cannot be resumed, so the only way is a new job that starts where the old one ended.
+
+### Do (2 minutes)
+1. `uv run python scripts/stream_handover.py --to-user pp_loader --reviewed <N>`
+   - `<N>`: uncounted messages of the old job that were already found and reviewed (entry 1), else 0.
+   - It pauses the job, waits until the offsets stop moving, records the last offsets and the
+     counts in `pennyperfect.ops_stream_jobs`, stops it, and creates the job from
+     `sql/06_routine_load.sql` as the new user at last offset + 1 in every partition. If the job does
+     not settle, it resumes the old job and changes nothing.
+2. `make stream-check`: every generation must say `ok`, and the running one `OK`.
+
+Drill output (2,250 sales sent during the switch):
+```
+recorded generation 1: last offsets {'0': '27113', '1': '27899', '2': '40634'}, loaded 95619, rejected 23
+generation 2 created as pp_loader, starting at {'0': 27114, '1': 27900, '2': 40635}: RUNNING
+ok   generation 1 (ran as root): consumed 95649 = loaded 95619 + rejected 23 + uncounted 7 (reviewed 7)
+OK: sent = loaded + rejected + filtered + waiting       (generation 2: consumed 2250, loaded 2250)
+```
+**Why nothing is lost or doubled:** messages that arrive during the switch wait in Redpanda; the new
+job starts at the first offset the old one never read. If a message were read twice, the Primary Key
+table would keep one row.
