@@ -6,6 +6,8 @@ requires-python = ">=3.12, <3.15"
 dependencies = [
     "anthropic>=2.17.0",  # the AI agent and its eval (card 4.1)
     "confluent-kafka>=2.16.2",
+    # Our own MCP server (card 4.2). Pinned exactly: a new version is a reviewed change (A09).
+    "mcp==2.3.0",
     "mysql-connector-python>=26.10.0",  # server-side prepared statements for the AI tools (card 4.1)
     "numpy>=2.5.5",
     "pyarrow>=26.0.1",

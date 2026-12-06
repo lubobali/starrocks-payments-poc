@@ -1,7 +1,18 @@
 # The AI agent's model settings (card 4.1). Chosen by the eval sweep (docs/ai-agent.md): the
 # cheapest setting with pass^3 = 100% on two full runs of evals/questions.yaml. Logged on every
 # call (card 4.2). A change here needs `make eval` at 100% again.
+name: pennyperfect-chat
+version: "1.0"  # bump when the chat code's behavior changes; prompt changes are hashed on their own
 model: claude-sonnet-5-5
 effort: low
 max_tool_rounds: 5
 max_tokens: 4000
+
+# Budgets (card 4.2, threats A08 and A23). Enforced by code; over a limit = a polite refusal and a
+# logged answer with outcome rate_limited or budget.
+budgets:
+  question_tokens: 60000      # input + output tokens for one question, all rounds together
+  questions_per_minute: 10    # per agent, in the chat backend
+  questions_per_day: 200      # per agent, in the chat backend
+  tool_calls_per_minute: 30   # per agent, in the MCP server (the MCP spec: servers MUST rate limit)
+  tool_timeout_s: 15          # one tool call through MCP

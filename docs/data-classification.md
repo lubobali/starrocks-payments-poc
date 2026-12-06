@@ -80,8 +80,9 @@ Why these choices:
 | `fact_transactions` | 18 months | daily partitions; older partitions dropped automatically (partition time-to-live, exact property checked against the docs in 2.2) |
 | `processor_residuals` | 18 months | monthly partitions dropped |
 | `dim_merchant`, `dim_agent` | while active, then 18 months | delete by key (Primary Key tables) |
-| `mcp_call_log`, `starrocks_audit_db__.starrocks_audit_tbl__` (audit log, 3.2) | 18 months | daily partitions dropped (`partition_retention_condition`) |
+| `pp_ai.ai_tool_calls`, `pp_ai.ai_answers` (AI call log, 4.2), `starrocks_audit_db__.starrocks_audit_tbl__` (audit log, 3.2) | 18 months | daily partitions dropped (`partition_retention_condition`) |
 | Redpanda topic `pp.transactions` (same fields as `fact_transactions`) | 7 days | topic retention (`retention.ms`); also how long a paused load can wait |
+| Redpanda topics `pp.ai_tool_calls`, `pp.ai_answers` (same fields as the pp_ai tables) | 7 days | topic retention (`retention.ms`) |
 | `dim_processor`, `dim_pricing_plan` | kept (pricing versioned) | not removed |
 
 A merchant's request to delete their data = delete their rows by `merchant_id` in every table, then

@@ -1,5 +1,5 @@
 # PennyPerfect StarRocks: local stand-in for the customer's own cloud account.
-.PHONY: up down status sql lockdown version data-sample data-day schema security security-test load load-append data-history stream-start stream stream-check freshness money-check report statements reconcile threat-model tools-check eval eval-sweep
+.PHONY: up down status sql lockdown version data-sample data-day schema security security-test load load-append data-history stream-start stream stream-check freshness money-check report statements reconcile threat-model tools-check eval eval-sweep ai-log-start ai-log-check ask demo recheck-numbers
 
 up:        ## start StarRocks (first start also locks it down) and wait until FE and BE are alive
 	scripts/up.sh
@@ -94,8 +94,23 @@ report:       ## the 12-month residual report (success criterion 1)
 tools-check:  ## AI tools = Python truth to the cent (10 agents x 12 months), own rows only, denials, audit (card 4.1)
 	uv run python scripts/tools_check.py
 
-eval:         ## the AI agent's eval with the chosen model: 32 questions x 3 runs, pass^3 must be 100% (API key in .env)
+eval:         ## the AI agent's eval through MCP: 32 questions x 3 runs, pass^3 100%, 0 number-check blocks (API key in .env)
 	uv run python -m evals.run_eval
 
 eval-sweep:   ## pick the model: Haiku 5.5 at low, medium, high effort, max $1 (card 4.1)
 	uv run python -m evals.run_eval --sweep
+
+ai-log-start: ## the AI call-log topics and Routine Load jobs, as pp_loader (safe to re-run; card 4.2)
+	scripts/ai_log_start.sh
+
+ai-log-check: ## AI call log = StarRocks audit: every call logged, right person, nothing missing (run alone; card 4.2)
+	uv run python scripts/ai_log_check.py
+
+ask:          ## ask the AI agent as a sales agent: make ask AGENT=agent_0054 Q="What did I earn in 2026-11?"
+	uv run python -m mcp_server.chat --agent "$(AGENT)" "$(Q)"
+
+demo:         ## Sofia gets her numbers, Zoe can't get Sofia's, the auditor sees who the AI acted for (card 4.2)
+	uv run python scripts/ai_demo.py
+
+recheck-numbers: ## re-check saved eval answers with the current number check, no API cost (card 4.2)
+	uv run python scripts/recheck_number_check.py evals/results/*.json

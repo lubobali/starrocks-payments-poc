@@ -399,6 +399,16 @@ def gateway_password() -> str:
     raise RuntimeError(f"{PASSWORD_VAR} not set and not in .secrets/db_users.env")
 
 
+@dataclass(frozen=True)
+class CallInfo:
+    """What the call log records about one call (card 4.2). Never part of the model's input."""
+
+    status: str  # ok, no_data, bad_input, error
+    args: dict | None = None  # validated arguments only; None when refused before validation
+    query_id: str | None = None  # StarRocks queryId of the tool SELECT
+    rows: int = 0
+
+
 class Executor:
     """Runs a tool for one agent. One StarRocks session per call, closed after it."""
 
@@ -427,17 +437,24 @@ class Executor:
         )
 
     def run(self, agent_user: str, tool_name: str, args: object) -> dict:
+        return self.run_logged(agent_user, tool_name, args)[0]
+
+    def run_logged(self, agent_user: str, tool_name: str, args: object) -> tuple[dict, CallInfo]:
+        """The result the model reads, and what the call log needs (never shown to the model)."""
         # The caller's identity, from the signed-in session: a bug here is ours, not the model's.
         if not isinstance(agent_user, str) or not AGENT_USER.fullmatch(agent_user):
             raise ValueError("agent_user must look like agent_0054")
         tool = self.tools.get(tool_name)
         if tool is None:
-            return {"error": f"unknown tool {clean_text(tool_name, 64)!r}"}
+            return {"error": f"unknown tool {clean_text(tool_name, 64)!r}"}, CallInfo("bad_input")
         try:
             values = check_args(tool, args)
         except ToolInputError as e:
-            return {"error": str(e)}
+            return {"error": str(e)}, CallInfo("bad_input")
         sql, params = bind(tool, values)
+        logged_args = {
+            k: (v.strftime("%Y-%m") if isinstance(v, date) else v) for k, v in values.items()
+        }
         self.calls += 1
         cn = None
         try:
@@ -447,7 +464,7 @@ class Executor:
             print(
                 f"tools: {tool_name}: cannot open a session ({type(e).__name__})", file=sys.stderr
             )
-            return {"error": SAFE_ERROR}
+            return {"error": SAFE_ERROR}, CallInfo("error", logged_args)
         try:
             cur = cn.cursor()
             cur.execute(f"SET query_timeout = {QUERY_TIMEOUT_S}")
@@ -457,23 +474,30 @@ class Executor:
             who = cur.fetchone()
             if not who or who[0] != f"'{agent_user}'@'%'":
                 print(f"tools: identity check failed for {tool_name}", file=sys.stderr)
-                return {"error": SAFE_ERROR}
+                return {"error": SAFE_ERROR}, CallInfo("error", logged_args)
             pc = cn.cursor(prepared=True)
             pc.execute(sql, params)
             columns = list(pc.column_names)
             if columns != list(tool.columns):
                 print(f"tools: {tool_name} returned unexpected columns", file=sys.stderr)
-                return {"error": SAFE_ERROR}
+                return {"error": SAFE_ERROR}, CallInfo("error", logged_args)
             rows = pc.fetchmany(tool.max_rows + 1)
             pc.fetchall()  # drain anything left (LIMIT already caps it)
+            # The tool SELECT's id in the audit table (tested on 4.1.8: the next statement on the
+            # same session returns it). The call log joins the audit trail on it (card 4.2).
+            cur.execute("SELECT last_query_id()")
+            qid = cur.fetchone()
+            query_id = str(qid[0]) if qid and qid[0] else None
         except mysql.connector.Error as e:
             # The code only: never SQL, values or a stack trace to the model.
             print(f"tools: {tool_name} failed: StarRocks error {e.errno}", file=sys.stderr)
-            return {"error": SAFE_ERROR}
+            return {"error": SAFE_ERROR}, CallInfo("error", logged_args)
         finally:
             if cn is not None:
                 cn.close()
-        return format_result(tool, values, columns, rows, self.today())
+        result = format_result(tool, values, columns, rows, self.today())
+        status = "ok" if result["rows"] else "no_data"
+        return result, CallInfo(status, logged_args, query_id, len(result["rows"]))
 
 
 def result_json(result: dict) -> str:
