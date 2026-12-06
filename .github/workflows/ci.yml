@@ -1,0 +1,76 @@
+# CI (card 0.3): the same checks as the local prek hooks, plus what only makes sense on the server:
+# gitleaks over the full history, a dependency audit, an SBOM and a lint of the workflows.
+# StarRocks checks (reconcile, security tests) need the 294M-row cluster and run locally.
+# Every action is pinned to a full commit SHA (comment = its tag); Dependabot keeps them current.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read # least privilege: no job writes to the repo
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true # a new push cancels the old run of the same branch
+
+env:
+  GITLEAKS_VERSION: "8.30.1"
+  GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb" # linux_x64
+  PREK_VERSION: "0.5.9"
+
+jobs:
+  checks:
+    name: quality and security
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # full history for gitleaks
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.6" # same as required-version in pyproject.toml
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Install dependencies (exactly the lockfile)
+        run: uv sync --locked --all-groups
+
+      - name: Install gitleaks (checksum verified)
+        run: |
+          curl -sSfL -o /tmp/gitleaks.tgz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  /tmp/gitleaks.tgz" | sha256sum -c -
+          tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
+          sudo install /tmp/gitleaks /usr/local/bin/gitleaks
+
+      - name: Secret scan, full history
+        run: gitleaks git --redact --no-banner -v
+
+      - name: Same hooks as local (file checks, PAN guard, pytest, ruff)
+        run: uvx "prek==${PREK_VERSION}" run --all-files --show-diff-on-failure
+
+      - name: Dependency audit (known vulnerabilities)
+        run: |
+          uv export --locked --all-groups --no-hashes --no-emit-project --format requirements-txt > /tmp/requirements.txt
+          uvx "pip-audit==2.10.1" --strict --requirement /tmp/requirements.txt
+
+      - name: Lint the workflows (zizmor)
+        run: uvx "zizmor==1.33.1" --offline .github/workflows
+
+      - name: SBOM (CycloneDX)
+        run: |
+          uv export --locked --no-dev --no-hashes --no-emit-project --format requirements-txt > /tmp/runtime.txt
+          uvx --from "cyclonedx-bom==9.0.2" cyclonedx-py requirements /tmp/runtime.txt --output-file sbom.cdx.json
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: sbom.cdx.json
+          retention-days: 30

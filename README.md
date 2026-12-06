@@ -1,5 +1,7 @@
 # PennyPerfect Payments: StarRocks onboarding
 
+[![CI](https://github.com/lubobali/starrocks-payments-poc/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lubobali/starrocks-payments-poc/actions/workflows/ci.yml)
+
 > **Independent learning project by Lubo Bali. Not affiliated with PhoenixAI or the StarRocks project.**
 > The customer "PennyPerfect Payments" and all data are fictional.
 
@@ -74,6 +76,13 @@ cp .env.example .env   # fill in locally; .env is git-ignored
 
 Every commit is scanned for secrets first. A commit with a password or API key in it is blocked.
 See [SECURITY.md](SECURITY.md).
+
+**CI** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every push and pull request:
+the same prek hooks (file checks, PAN guard, 83 tests, ruff), gitleaks over the full history, a
+dependency audit (pip-audit), a workflow security lint (zizmor) and an SBOM (CycloneDX artifact).
+Actions are pinned to commit SHAs with a read-only token; Dependabot updates them weekly. CodeQL
+runs once the repo is public. The StarRocks checks (`make reconcile`, `make security-test`) need the
+loaded cluster and run locally.
 
 | Folder | What is in it |
 |---|---|
