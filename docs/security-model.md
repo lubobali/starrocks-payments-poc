@@ -60,6 +60,30 @@ tests apply to the AI as to a person. After the switch it cannot switch back or 
 agent. The audit log records both names (`user = pp_mcp_gateway`, `authorizedUser = agent_xxxx`).
 This is the pattern StarRocks documents for running AI-written SQL "as the person who asked".
 
+**Who the AI acts for, and the proof (card 4.2).** The chat backend is the only MCP client. It
+names the signed-in agent in `_meta` on every tool call; the model only chooses a tool and its
+arguments. **Trust boundary:** whoever controls the backend's session decides the person, so in
+production the backend sits behind SSO; in this PoC the "session" is `make ask AGENT=...`.
+Every call is logged with both identities and its StarRocks queryId before the result is used.
+
+| Control | How it is enforced | Evidence |
+|---|---|---|
+| Allowed tools only | 5 fixed tools in `tools.yaml`; the server lists only these; unknown tools and extra arguments are refused before a session opens | `tests/test_mcp_server.py`, `tests/test_tools.py`, `make tools-check` |
+| Acts for the asking agent only | identity from the backend's `_meta`; `EXECUTE AS` + `current_user()` check; StarRocks views decide the rows | `tests/test_mcp_server.py`, `make ai-log-check` (e), `make demo` |
+| Read-only access | gateway reads nothing itself; agents have SELECT on their secure views only | `scripts/test_row_access.py` (`make security-test`) |
+| Who did the AI act for | call log (person, AI agent + version, tool + version) joined to the audit table on queryId | `sql/reports/ai_acted_for.sql`, `make ai-log-check` (a), (b), (d) |
+| No log, no answer | each event confirmed by Redpanda before the result or answer is used | `tests/test_mcp_server.py`, `tests/test_chat.py`, `tests/test_events.py` |
+| Numbers checked | number check by code before an answer is shown | `tests/test_number_check.py`, `tests/test_chat.py`, `make eval` |
+| No card numbers in prompts or logs | a typed card number is masked before Claude, the check and the log | `tests/test_chat.py` |
+| Nothing leaves | links, URLs, addresses and images in answers are never shown; no web or email tool | `tests/test_number_check.py` |
+| Budgets and rate limits | per question, per agent (`mcp_server/agent.yaml`) | `tests/test_chat.py`, `tests/test_mcp_server.py` |
+| Behavior changes are visible | prompt version (hash of prompt, glossary, tools, settings) and model on every answer row; `make eval` must stay at 100% | `pp_ai.ai_answers`, `evals/run_eval.py` |
+| Log is evidence | INSERT-only loader, auditor-only read, Primary Key (replays collapse), 18-month retention | `sql/13_ai_log.sql`, `make ai-log-check` (f), (g) |
+
+**Owner step (not code):** the chat's Anthropic API key lives in its own Claude Console workspace
+with a monthly spend limit (threat T34). Code can neither set nor check this; the owner does it
+once and re-checks it monthly (runbook, card 7.4).
+
 **Untrusted people get no SQL login.** Agents reach data only through the MCP server's fixed tools.
 The agent users have passwords for tests only; in production they would have none (gateway only) or
 sign in through SSO.
@@ -185,3 +209,6 @@ the MV and barely notice it.
 - Tests: `scripts/test_row_access.py`, `scripts/test_audit.py`, `scripts/time_secure_views.py`,
   `scripts/check_schema_classification.py`
 - `make security` sets it all up on a new cluster (after `make schema` and a load).
+- AI call log (card 4.2): `sql/13_ai_log.sql`, `sql/14_ai_tool_calls_routine_load.sql`,
+  `sql/15_ai_answers_routine_load.sql` (`make ai-log-start`), `sql/reports/ai_acted_for.sql`, check `scripts/ai_log_check.py`
+  (`make ai-log-check`).

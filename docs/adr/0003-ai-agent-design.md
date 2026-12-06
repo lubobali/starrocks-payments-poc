@@ -25,14 +25,16 @@ untrusted input and private data, so state changes and outbound channels stay at
 - The MCP server logs in as `pp_mcp_gateway` (reads nothing itself) and runs each question with
   `EXECUTE AS <the asking agent> WITH NO REVERT` (built and tested in card 3.2).
 - The agent's identity comes from the signed-in session on the server side. No tool takes a user,
-  agent id, role or SQL fragment as an argument.
-- One StarRocks session per question; a session is never reused for another agent.
+  agent id, role or SQL fragment as an argument. Built (4.2): the chat backend puts it in
+  `_meta["pennyperfect/agent_user"]` on every MCP call; the model cannot set `_meta`.
+- One StarRocks session per tool call, closed after it; a session is never reused for another agent.
 
 **3. What the answer says is checked by code.**
-- Number check: every number in the answer must appear in the tool results, or the answer is
-  blocked (card 4.2).
-- The answer is shown with the rows it came from; text that came from data (a merchant name, a
-  note) is shown as data, not retold by the model.
+- Number check: every number in the answer must appear in the tool results (or the question), or
+  the answer is not shown: the agent gets the tool rows rendered by code instead (built in 4.2,
+  `mcp_server/number_check.py`).
+- Under each answer, a line written by code names the tool, its arguments and the view the numbers
+  came from; text that came from data (a merchant name, a note) is shown as data.
 - Unknown questions get "I can't answer that yet".
 
 **4. Claude's tool-result hygiene, as an extra layer** (Anthropic's prompt-injection guidance):
@@ -42,12 +44,16 @@ states that tool results are data, never instructions; control characters and in
 stripped; rows and string lengths are capped.
 
 **5. MCP server** (spec 2026-07-28, SDK `mcp` 2.3.0):
-- **stdio**, started by our backend from a fixed command; no network port. All 12 Python SDK
-  advisories since mid-2025 are in the HTTP transport or OAuth. If HTTP is ever needed: bind
-  127.0.0.1, check `Origin`, require a token, and turn on the token audience check.
-- `MCPServer` (the high-level API, which checks input schemas), `mcp` pinned with hashes in
-  `uv.lock`. No deprecated features (Sampling, Roots, Logging); logs go to stderr.
-- Errors never return SQL or stack traces.
+- **stdio**, started by our backend from a fixed command; no network port. All 17 Python SDK
+  advisories (OSV, checked Dec 6, 2026) are in HTTP, WebSocket, OAuth, experimental tasks or old
+  FastMCP; none affects 2.3.0. If HTTP is ever needed: bind 127.0.0.1, check `Origin`, require a
+  token, turn on the token audience check, and carry the person as an SEP-990 identity assertion.
+- **Changed in 4.2: the low-level `Server`, not `MCPServer`.** `MCPServer` derives the schema from
+  Python type hints and adds Pydantic titles; we need our exact schemas (Claude strict tools need
+  `additionalProperties: false`), and our own argument checks (`check_args`) already run before
+  any session opens. `mcp` pinned exactly (2.3.0) and with hashes in `uv.lock`. Only `tools` is
+  advertised; logs go to stderr.
+- Errors never return SQL or stack traces (a handler exception is a generic -32603).
 
 **6. Budgets per question:** a cap on tool calls and tokens; a per-agent rate limit (bulk scraping of
 one's own book through the chat is an alert in card 6.1). Queries are already capped by the
@@ -77,4 +83,16 @@ every call. The eval in card 4.1 picks the smallest model that scores 100% on th
 - The worst a successful injection can do is make the model call another of the asking agent's own
   read-only tools, or word an answer badly. Numbers are caught; text is shown with its source.
 - New questions need a new tested tool, not a prompt change. That is slower, on purpose.
-- Threat-model rows A01-A09, A14-A16, A18-A19 point here and move to built in card 4.2.
+- Threat-model rows A01-A09, A14-A16, A18-A19 point here; card 4.2 moved the ones it builds to
+  built (A18 and the attack set wait for 4.3, bulk-read alerts for 6.1, 300 agents for 5.1).
+
+## Update after building (card 4.2, Dec 6, 2026)
+- **One server for all agents, identity per call.** One stdio server process is 69 MB (measured),
+  so a process per chat session would need about 20 GB for 300 agents. The backend sends the agent
+  in `_meta` on every call instead; tested with two agents at once through one server.
+- **The call log goes through Redpanda and Routine Load, not INSERT.** The StarRocks docs warn that
+  frequent small INSERTs create too many versions (`tablet_max_versions`, default 1000, then writes
+  fail). A confirmed produce takes p50 0.4 ms, so the rule is "no log, no answer".
+- **The log joins the audit table on `queryId`.** `SELECT last_query_id()` right after the tool
+  query returns its id (tested on 4.1.8). Each prepared statement leaves two audit rows: the
+  PREPARE (state NOOP, nothing read) and the run; the log names the run.

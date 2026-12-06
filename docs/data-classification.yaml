@@ -124,20 +124,61 @@ tables:
       residual_cents: confidential
       commission_cents: confidential
 
-  mcp_call_log:
-    description: Our MCP server's log of every AI tool call (two identities).
-    retention: 18 months
+  ai_tool_calls:
+    database: pp_ai
+    description: Our MCP server's log of every AI tool call (4.2), two identities - the person the
+      AI acted for and the AI agent that acted. query_id joins the audit table. Validated
+      arguments only; refused arguments are kept as a hash, never as text. Read by pp_auditor only.
+    retention: 18 months, by daily partition
     columns:
       call_id: internal
       call_ts: internal
+      question_id: internal
       person_db_user: internal
       ai_agent_name: internal
       ai_agent_version: internal
+      model: internal
+      channel: internal
+      server_version: internal
       tool_name: internal
       tool_version: internal
-      tool_params: internal
-      result_row_count: internal
+      tool_args: internal
+      raw_args_sha256: internal
+      status: internal
+      query_id: internal
+      result_rows: internal
+      result_sha256: internal
+      latency_ms: internal
+
+  ai_answers:
+    database: pp_ai
+    description: Every AI answer (4.2) - question, the answer the agent saw, the number check, cost.
+      The question and answer texts hold the agent's own confidential numbers and whatever the
+      agent typed, so they are Confidential. Read by pp_auditor only.
+    retention: 18 months, by daily partition
+    columns:
+      question_id: internal
+      answer_ts: internal
+      person_db_user: internal
+      ai_agent_name: internal
+      ai_agent_version: internal
+      model: internal
+      effort: internal
+      prompt_version: internal
+      channel: internal
+      question_text: confidential
+      answer_text: confidential
       outcome: internal
+      number_check: internal
+      failed_numbers: confidential
+      stop_reason: internal
+      tool_calls: internal
+      input_tokens: internal
+      output_tokens: internal
+      cache_read_tokens: internal
+      cache_write_tokens: internal
+      cost_usd: internal
+      latency_ms: internal
 
   mv_merchant_month:
     description: Materialized view (3.1). Per month x processor x merchant x agent - counts, sales,

@@ -283,6 +283,8 @@ class FakeCursor:
         self.conn.log.append((sql, params, self.prepared))
         if sql == "SELECT current_user()":
             self._rows = [(self.conn.who,)]
+        elif sql == "SELECT last_query_id()":
+            self._rows = [("01a24cba-ac98-7473-a521-49518e9c8a8e",)]
         elif self.prepared:
             if self.conn.fail:
                 raise tools.mysql.connector.Error(msg="boom", errno=5203)
@@ -328,6 +330,27 @@ def test_session_runs_as_the_agent_then_closes():
     assert len(prepared) == 1 and prepared[0][1] == (date(2026, 11, 1),)
     assert conn.closed
     assert res["rows"][0]["commission"] == "$0.20"
+
+
+def test_run_logged_gives_the_log_the_query_id_but_not_the_model():
+    cols = list(TOOLS["get_my_earnings"].columns)
+    conn = FakeConn(columns=cols, rows=[(661, 5, 100, -1, -2, 50, 20)])
+    res, info = executor_with(conn).run_logged(
+        "agent_0054", "get_my_earnings", {"month": "2026-11"}
+    )
+    assert conn.log[-1][0] == "SELECT last_query_id()" and not conn.log[-1][2]
+    assert info == tools.CallInfo(
+        "ok", {"month": "2026-11"}, "01a24cba-ac98-7473-a521-49518e9c8a8e", 1
+    )
+    assert "01a24cba" not in tools.result_json(res)
+
+
+def test_run_logged_refusals_log_no_arguments_and_open_no_session():
+    ex = executor_with(FakeConn())
+    res, info = ex.run_logged("agent_0054", "get_my_earnings", {"month": "2026-11' OR 1=1"})
+    assert "error" in res and info == tools.CallInfo("bad_input") and ex.calls == 0
+    res, info = ex.run_logged("agent_0054", "drop_table", {})
+    assert "error" in res and info.status == "bad_input" and info.args is None
 
 
 def test_wrong_identity_returns_nothing():

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Check the live StarRocks schema against docs/data-classification.yaml.
 
-- Every table in the pennyperfect database (and the audit table) must be in the classification,
+- Every table in the pennyperfect database (and the audit table, and the pp_ai call log) must be in
+  the classification,
   every live column must be classified, and no column may look like a full card number, CVV or
   track data.
 - Every view in pp_secure must be listed under `views` with exactly its columns, and must follow its
@@ -74,6 +75,7 @@ def main() -> int:
     tables, views = doc["tables"], doc.get("views", {})
     live = live_columns("pennyperfect")
     live |= {t: c for t, c in live_columns("starrocks_audit_db__").items()}
+    live |= {t: c for t, c in live_columns("pp_ai").items()}  # AI call log (card 4.2)
 
     problems = []
     for table, columns in live.items():

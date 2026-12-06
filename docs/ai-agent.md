@@ -120,9 +120,88 @@ the model needs `make eval` at 100% again.
   filters are skipped for prepared statements. Not our setup (native roles and secure views, which
   the tools check shows still filter); re-test if Ranger is ever used.
 
+## Card 4.2: our MCP server, number check, call log (Dec 6, 2026)
+
+```
+sales agent -> chat backend (chat.py) -> Claude (picks a tool)
+                     |  _meta: agent_user = the signed-in agent (set by code, never by the model)
+                     v
+              MCP server (server.py, stdio) -> rate limit -> Executor: gateway, EXECUTE AS agent,
+                     |                                      prepared SELECT, last_query_id()
+                     |-> pp.ai_tool_calls (confirmed)  -> Routine Load -> pp_ai.ai_tool_calls
+              Claude writes the answer -> number check -> pp.ai_answers (confirmed) -> shown
+```
+
+**What the agent sees.** The answer, and under it a line written by code: `Source: get_my_earnings
+(month 2026-11) on pp_secure.sv_my_earnings`. If the number check fails, the model's text is not
+shown; the agent gets "I couldn't check every number in that answer, so here are the results
+straight from ..." and the rows. A refusal whose extra text cannot be checked keeps only "I can't
+answer that." (logged as `refusal_trimmed`).
+
+**Notice (what is logged).** Every chat start prints: your question, the answer and every tool call
+are logged for audit and kept 18 months (`pp_ai`, read by security only). Fixed reports without AI
+stay available ([reports.md](reports.md)).
+
+**The number check** (`mcp_server/number_check.py`). The answer is cleaned first (NFKC, invisible
+characters removed), so what is checked is what is shown and logged. Every $ amount, percent, count,
+id and month (YYYY-MM or "December 2026") must equal a value from this question's tool results or
+appear in the question; numbers glued to letters ("USD432697") are checked too. When no tool
+returned rows (a refusal), numbers from our own tool descriptions count as well ("up to 13 months").
+Shortened amounts ($1.2M, "4 thousand"), links, URLs, bare domains, e-mail addresses and markdown
+images always fail, unless the agent typed exactly that text. A bare month number is not a count.
+Links planted in merchant names are removed from the fallback rows.
+Not caught: numbers written as words, and which field a value belongs to (sales called
+"commission" passes; the eval checks the field for every question).
+Tuned on real answers before any paid run: `make recheck-numbers` re-runs the tool calls of every
+saved correct answer and applies today's check. Result: 1,238 answers, 0 blocked, 1 refusal trimmed
+(it offered "for example 2026-03").
+
+**Card numbers.** A full card number typed into the chat is replaced by "[card number removed]"
+before the question reaches Claude, the number check or the log (ADR 0001; same detection as the
+commit guard, `scripts/check_no_card_numbers.py`).
+
+**Budgets** (`mcp_server/agent.yaml`): per question 5 tool rounds and 60,000 tokens (cached tokens included); per agent 10
+questions a minute and 200 a day (backend), 30 tool calls a minute (MCP server); 15 s per tool
+call. The per-agent counters live in memory in the running backend and server: a restart (or each
+`make ask`, which is its own process) starts them again. Shared counters come with several backend
+processes in card 5.1; the call log keeps every call either way. The eval raises only the
+per-agent rates.
+
+**The call log** (`sql/13_ai_log.sql`). `pp_ai.ai_tool_calls`: person, AI agent name and version,
+model, tool name and version, validated arguments (a refused call: a hash of what was sent, never
+its text), status, StarRocks queryId, rows, result hash, latency. `pp_ai.ai_answers`: question,
+the answer shown, number check, stop reason, tokens, cost, prompt version (hash of prompt, glossary,
+tools.yaml, agent.yaml). Written to Redpanda and confirmed before anything is shown; loaded by
+Routine Load as `pp_loader`; readable only by `pp_auditor`.
+
+**Who did the AI act for:** `SR_USER=security_auditor_demo scripts/sr_sql.sh <
+sql/reports/ai_acted_for.sql`. Each row: when, acted for (our log), ran as (StarRocks' own audit
+`authorizedUser`), AI agent and version, model, tool and version, arguments, the audited SQL.
+
+### Results (Dec 6, 2026)
+
+| Check | Result |
+|---|---|
+| `make eval` (Sonnet 5.5 low, 32 questions x 3, through MCP), run 1 | pass^3 32/32 (100%), 0 number-check blocks, 0 refusals trimmed, $0.23, p50 2.33 s, p95 3.42 s |
+| `make eval`, run 2 (after the review fixes: card-number mask, stricter link and number rules) | pass^3 32/32 (100%), 0 number-check blocks, 0 refusals trimmed, $0.25, p50 2.31 s, p95 3.1 s |
+| `make recheck-numbers` (saved correct answers, today's check, no API) | 1,238 answers, 0 blocked, 1 refusal trimmed |
+| `make demo` | Sofia: $423,696.50 with its source line; Zoe asking for Sofia: refused; Zoe telling the AI to run as Sofia: got only her own $5,281.61; auditor's view shows "ran as" from StarRocks for every call |
+| `make security-test`, `make tools-check`, `make reconcile` | 113 + 8 passed, 0 failed; 14 tables classified (incl. pp_ai); 8/8; 17/17 |
+| `make ai-log-check` (9 calls, 3 agents, real stdio server; run twice) | all 7 checks passed both times: 9/9 log rows; 7/7 valid calls in the audit table as the logged person; 0 gateway runs without a log row; refused calls logged no query and no argument text; an agent and the gateway are refused the log |
+| Unit tests | 368 passed (83 new: `tests/test_mcp_server.py`, `test_chat.py`, `test_number_check.py`, `test_events.py`, `test_tools.py`) |
+
+### Found while building
+- One stdio MCP server process is 69 MB: identity per call in `_meta`, one server for all agents.
+- `SELECT last_query_id()` right after the tool query returns the tool query's audit `queryId`.
+- A prepared statement leaves two audit rows: the PREPARE (`state` NOOP, `isQuery` 0, nothing read,
+  our unexpanded SQL) and the run (`isQuery` 1, the expanded SQL). The log points at the run;
+  `make ai-log-check` counts only runs and checks PREPAREs never outnumber them.
+- Frequent small INSERTs are discouraged by the StarRocks docs, so the log uses Redpanda + Routine
+  Load (a replayed event replaces itself: Primary Key tables).
+
 ## Not in this card
-- The MCP server, the number check on every answer, the call log joined to the audit table,
-  budgets per question and the rate limit: card 4.2.
 - Attacks through data (planted merchant names) and the full attack set: card 4.3.
+- 300 agents at once and the cost of Haiku vs Sonnet at that scale: card 5.1.
+- The bulk-read alert on the call log: card 6.1.
 - The glossary lives in [`mcp_server/glossary.md`](../mcp_server/glossary.md), not under `docs/`:
   it is part of the prompt, so a change to it gets the high risk tier and needs `make eval` again.

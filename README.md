@@ -168,6 +168,8 @@ do when the job pauses: [runbook](docs/runbook.md).
 ```bash
 make security               # 300 agent users + staff users, limits, audit table loader, SQL blacklist
 make security-test          # every agent's rows, attacks, audit trail, classification, speed
+make ai-log-start           # AI call-log topics + Routine Load jobs, as pp_loader (card 4.2)
+make ai-log-check           # AI call log = StarRocks audit log, nothing missing (run alone)
 ```
 Each sales agent has their own StarRocks user and sees **only their own merchants, transactions and
 earnings**, through views in `pp_secure` that filter by who is asking. The AI agent will use one
@@ -214,6 +216,16 @@ the Python money rules to the cent (480 calls); `make eval` runs 32 questions 3 
 code, and the bar is all 3 runs right on every question (pass^3 = 100%). Chosen by the sweep: Sonnet 5.5 at low
 effort, 100% on two full runs ($0.0025 a question); Haiku 5.5 reached 99-100% but not stably.
 
+### The AI agent: our MCP server, number check, call log
+Card 4.2 ([docs/ai-agent.md](docs/ai-agent.md#card-42-our-mcp-server-number-check-call-log-dec-6-2026)):
+the chat backend reaches the tools only through our own MCP server (stdio, `mcp` 2.3.0 pinned).
+The agent's identity is set by code on every call, never by the model; every number in an answer is
+checked by code against the tool results before it is shown; every call and answer is logged with
+both identities (the person and the AI agent) before anything is shown, and joined to StarRocks'
+own audit log. `make ask AGENT=agent_0054 Q="What did I earn in 2026-11?"`, `make demo`,
+`make ai-log-check` (log = audit, nothing missing), `make eval` (end to end through MCP: 32/32,
+0 number-check blocks).
+
 ## Run StarRocks locally
 StarRocks **4.1.8** (`starrocks/allin1-ubuntu:4.1.8`, pinned by digest in `compose.yaml`), one FE and one BE
 in Docker. The Mac stands in for PennyPerfect's own cloud account. Docker needs at least 4 GB of memory.
@@ -235,5 +247,5 @@ Locked down from the first minute:
 - Apps and the AI agent never use root: they get their own least-privilege users ([security model](docs/security-model.md)).
 
 ## Status
-Iteration 0 done: repo layout and secret scan (0.1), StarRocks running and locked down (0.2). Iteration 1: sales handoff and plan (1.1), architecture (1.2), data classification and card-data rules (1.3). Iteration 2: money rules and data generator (2.1), star schema and bulk load (2.2), live stream with Routine Load (2.4). Iteration 3: residual and commission MVs (3.1), roles and per-agent row access (3.2), reconciliation to the cent (3.3), threat model (1.4). Iteration 4: AI security research (4.0), fixed tools and the eval (4.1). The work is planned as agile iterations on the project board (issues and milestones in this repo).
+Iteration 0 done: repo layout and secret scan (0.1), StarRocks running and locked down (0.2). Iteration 1: sales handoff and plan (1.1), architecture (1.2), data classification and card-data rules (1.3). Iteration 2: money rules and data generator (2.1), star schema and bulk load (2.2), live stream with Routine Load (2.4). Iteration 3: residual and commission MVs (3.1), roles and per-agent row access (3.2), reconciliation to the cent (3.3), threat model (1.4). Iteration 4: AI security research (4.0), fixed tools and the eval (4.1), our MCP server with the number check and the call log (4.2). The work is planned as agile iterations on the project board (issues and milestones in this repo).
 The results table, architecture diagram and go-live report will be added here as the iterations finish.
