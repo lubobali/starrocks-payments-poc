@@ -80,7 +80,16 @@ jobs:
           print("The tier approves and blocks nothing. High: owner review plus the local cluster")
           print("evidence (`make security-test`, `make reconcile`) in this PR.")
           PY
-          gh pr comment "$PR" --repo "$REPO" --body-file comment.md --edit-last --create-if-none
+          # One tier comment per PR, found by its hidden marker (the AI summary has the same author,
+          # so --edit-last would overwrite the review: found by the AI review of this PR).
+          echo '<!-- pp-risk-tier -->' >> comment.md
+          id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
+            --jq '[.[] | select(.user.login == "github-actions[bot]" and (.body | contains("<!-- pp-risk-tier -->")))][0].id // empty' | head -n 1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@comment.md >/dev/null
+          else
+            gh api "repos/$REPO/issues/$PR/comments" -F body=@comment.md >/dev/null
+          fi
 
   review:
     name: AI review (advice only)
@@ -106,7 +115,7 @@ jobs:
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           github_token: ${{ github.token }}
-          settings: '{"disableAllHooks": true}'
+          settings: '{"disableAllHooks": true, "permissions": {"blockReadsOutsideWorkingDirectories": true}}'
           prompt: |
             REPO: ${{ github.repository }}
             PR NUMBER: ${{ github.event.pull_request.number }}

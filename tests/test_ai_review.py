@@ -109,7 +109,7 @@ def broken(old: str, new: str) -> list[str]:
             "persist-credentials",
         ),
         ("ref: ${{ github.event.pull_request.base.sha }}", "ref: ${{ github.sha }}", "base branch"),
-        ("settings: '{\"disableAllHooks\": true}'", "settings: '{}'", "disableAllHooks"),
+        ('"disableAllHooks": true, ', "", "disableAllHooks"),
         ("github_token: ${{ github.token }}", "allowed_bots: '*'", "allowed_bots"),
         (
             "            PR NUMBER:",
@@ -128,6 +128,18 @@ def broken(old: str, new: str) -> list[str]:
             "tool not allowed for the reviewer: Bash",
         ),
         ("WebFetch,WebSearch,", "", "WebFetch"),
+        (",Bash(gh pr merge:*)", "", "gh pr merge"),
+        (
+            ', "permissions": {"blockReadsOutsideWorkingDirectories": true}',
+            "",
+            "outside the checkout",
+        ),
+        ("--model ${{ env.REVIEW_MODEL }}", "", "--model"),
+        (
+            '{"important_findings":{"type":"integer","minimum":0}},"required":["important_findings"]',
+            '{"count":{"type":"integer"}},"required":["count"]',
+            "important_findings",
+        ),
     ],
 )
 def test_guard_catches_each_broken_rule(old, new, expected):

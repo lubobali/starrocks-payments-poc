@@ -18,7 +18,7 @@ prompt, broad tools and secrets in the same job. So:
 |---|---|---|
 | Runs on `pull_request` only | never `pull_request_target`, comments or `workflow_run` | fork PRs get no secrets and a read-only token |
 | PR text never reaches the model's instructions | the prompt has the repo and PR number only; no `gh pr view` tool | the PR title and body are written by the PR author |
-| Read-only tools | Read, Glob, Grep, `gh pr diff`, `gh pr comment`, inline comment; Write, Edit, web, push, `gh pr review`, `gh pr merge` denied | the worst an injection can do is a misleading comment |
+| Read-only tools | file reads limited to the checkout (`blockReadsOutsideWorkingDirectories`, so no runner environment or `/proc`); Read, Glob, Grep, `gh pr diff`, `gh pr comment`, inline comment; Write, Edit, web, push, `gh pr review`, `gh pr merge` denied | an injection should get no further than a misleading comment (tested with the injection PR below) |
 | Least privilege | `permissions: {}`; jobs get `contents: read`, `pull-requests: write`; job token, no Claude App, no OIDC | the token can't push code or change workflows |
 | Can't approve | repo setting "Allow GitHub Actions to approve pull requests" is off (checked with the API) | separation of duties: the writer can't approve |
 | Rules can't be rewritten by the PR | the action restores `REVIEW.md` (named by `--append-system-prompt-file`) and `.claude/`, `CLAUDE.md` from the base branch; the tier job runs the script from the base branch | "if a change can modify the check that judges it, the check is broken" |

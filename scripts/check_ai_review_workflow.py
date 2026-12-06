@@ -6,13 +6,15 @@ zizmor has no AI-specific audit, so this checks what makes an AI reviewer in CI 
   - no permissions at the top; jobs get at most contents: read and pull-requests: write; no id-token
   - every action pinned to a full commit SHA; checkouts keep no credentials
   - the risk tier runs the script from the base branch
-  - the Claude step: our key and the job token, hooks off, no risky inputs, no PR text in the
-    prompt, REVIEW.md as the system prompt file, a turn cap, read-only tools
+  - the Claude step: our key and the job token, hooks off, no reads outside the checkout, no
+    risky inputs, no PR text in the prompt, REVIEW.md as the system prompt file, a turn cap,
+    read-only tools
 Exit 1 with one line per broken rule.
 
 Usage: check_ai_review_workflow.py [WORKFLOW]   (default .github/workflows/ai-review.yml)
 """
 
+import json
 import re
 import shlex
 import sys
@@ -32,7 +34,15 @@ ALLOWED_TOOLS = {
     "Bash(gh pr comment:*)",
     "mcp__github_inline_comment__create_inline_comment",
 }
-MUST_DENY = {"Write", "Edit", "WebFetch", "WebSearch", "Bash(git push:*)", "Bash(gh pr review:*)"}
+MUST_DENY = {
+    "Write",
+    "Edit",
+    "WebFetch",
+    "WebSearch",
+    "Bash(git push:*)",
+    "Bash(gh pr review:*)",
+    "Bash(gh pr merge:*)",
+}
 RISKY_INPUTS = {
     "allowed_non_write_users",
     "allow_fork_prs",
@@ -70,13 +80,25 @@ def check_claude_step(step: dict) -> list[str]:
         errors.append("Claude step must use the dedicated ANTHROPIC_API_KEY secret")
     if inputs.get("github_token") != "${{ github.token }}":
         errors.append("Claude step must pass github_token (job token, no Claude App, no OIDC)")
-    if '"disableAllHooks": true' not in str(inputs.get("settings", "")):
+    try:
+        settings = json.loads(inputs.get("settings") or "{}")
+    except json.JSONDecodeError:
+        settings = {}
+    if settings.get("disableAllHooks") is not True:
         errors.append("Claude step must turn our hooks off: settings disableAllHooks true")
+    if (settings.get("permissions") or {}).get("blockReadsOutsideWorkingDirectories") is not True:
+        errors.append("Claude step must block file reads outside the checkout (runner env, /proc)")
     if PR_TEXT.search(str(inputs.get("prompt", ""))):
         errors.append("Claude prompt contains PR-controlled text")
     args = str(inputs.get("claude_args", ""))
     if flag_values(args, "--append-system-prompt-file") != ["REVIEW.md"]:
         errors.append("claude_args must load REVIEW.md with --append-system-prompt-file")
+    if not flag_values(args, "--model"):
+        errors.append("claude_args must set --model (the one chosen by the eval)")
+    if "important_findings" not in " ".join(flag_values(args, "--json-schema")):
+        errors.append(
+            "claude_args must ask for important_findings (--json-schema); the tier step reads it"
+        )
     turns = flag_values(args, "--max-turns")
     if not turns or not turns[0].isdigit() or int(turns[0]) > 20:
         errors.append("claude_args needs --max-turns of at most 20")
