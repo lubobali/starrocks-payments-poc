@@ -163,8 +163,9 @@ commit guard, `scripts/check_no_card_numbers.py`).
 **Budgets** (`mcp_server/agent.yaml`): per question 5 tool rounds and 60,000 tokens (cached tokens included); per agent 10
 questions a minute and 200 a day (backend), 30 tool calls a minute (MCP server); 15 s per tool
 call. The per-agent counters live in memory in the running backend and server: a restart (or each
-`make ask`, which is its own process) starts them again. Shared counters come with several backend
-processes in card 5.1; the call log keeps every call either way. The eval raises only the
+`make ask`, which is its own process) starts them again. One backend and one server served 300 agents in
+card 5.1; shared counters are needed only with several processes (`docs/security-model.md`). The
+call log keeps every call either way. The eval raises only the
 per-agent rates.
 
 **The call log** (`sql/13_ai_log.sql`). `pp_ai.ai_tool_calls`: person, AI agent name and version,
@@ -215,7 +216,8 @@ the chat backend while building it:
 ## Not in this card
 - Attacks through data (planted merchant names) and the full attack set: card 4.3, built; results in
   [docs/security/injection-results.md](security/injection-results.md).
-- 300 agents at once and the cost of Haiku vs Sonnet at that scale: card 5.1.
+- 300 agents at once and the cost of Haiku vs Sonnet at that scale: card 5.1, built; results in
+  [docs/benchmark-300-agents.md](benchmark-300-agents.md).
 - The bulk-read alert on the call log: card 6.1.
 - The glossary lives in [`mcp_server/glossary.md`](../mcp_server/glossary.md), not under `docs/`:
   it is part of the prompt, so a change to it gets the high risk tier and needs `make eval` again.

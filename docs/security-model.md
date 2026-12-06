@@ -114,7 +114,7 @@ What holds is a **ceiling on every resource group** (`sql/12_resource_groups.sql
 
 | Group | Who | One query at most | Together |
 |---|---|---|---|
-| `rg_agents` | role `pp_agent` | 30 CPU s, 400M rows, 2 GB | 30% memory, 100 queries |
+| `rg_agents` | role `pp_agent` | 30 CPU s, 400M rows, 2 GB | 30% memory; over the queue's slots a query waits up to 8 s (card 5.1) |
 | `default_wg` | staff, loads, anyone who switches | 300 CPU s, 4 GB | |
 | `default_mv_wg` | MV refreshes | 600 CPU s, 4 GB | |
 
@@ -124,6 +124,23 @@ switches to `default_wg` is stopped at 300 CPU s (62 s). Reconciliation and the 
 ceilings. **Still open:** a user with a SQL login can open more connections than intended, each
 capped per query. That is one more reason for the rule above: no SQL login for untrusted people.
 Product feedback: issue #19.
+
+**300 agents at once (card 5.1).** Without a query queue, query 101 of `rg_agents` was rejected:
+300 agents in one second lost 195 of 300 calls. The select and group-level query queues are now
+on (`sql/12_resource_groups.sql`): over the limit a query waits up to 8 s, under the 15 s tool
+timeout, and then fails with a clear error. In StarRocks 4.1 (Query Queue v2) the group's
+`concurrency_limit` is not counted while the queue is on; the queue's slots are the ceiling.
+Numbers: `docs/benchmark-300-agents.md`. The MCP server also runs at most
+`capacity.max_parallel_tool_calls` (64) tool calls at once per process (`mcp_server/agent.yaml`).
+
+**Rate-limit counters across processes (threat A08).** The per-agent counters (questions a minute
+and a day, tool calls a minute) live in memory in one chat backend and one MCP server process.
+One process of each served 300 agents at the budget maximum in card 5.1, so the PoC runs one of
+each. If a deployment runs several backends behind a load balancer, each counts on its own and an
+agent could get N times its budget. Then the counters move to a shared store with expiry (for
+example Redis or Valkey: `INCR` a key per agent and minute, `EXPIRE` 60 s). Not built: one process
+is enough here, and the hard ceiling for the cluster does not depend on the counters (StarRocks'
+queue and per-query limits hold whatever the number of processes).
 
 **Query profiles:** with the default setting, `SHOW PROFILELIST` shows every user the SQL text of
 everyone's queries (an agent saw root's). `authorization_enable_query_profile_access_check = true`

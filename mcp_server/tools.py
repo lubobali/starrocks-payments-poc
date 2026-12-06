@@ -57,6 +57,10 @@ INVISIBLE = {"Cc", "Cf", "Co", "Cs", "Zl", "Zp"}
 
 UNTRUSTED_TEXT_CAP = 80
 QUERY_TIMEOUT_S = 10
+# One pipeline thread per tool query (card 5.1). Tool queries read a few thousand MV rows; with the
+# default (half the cores) 64 parallel calls fight for the CPU. Measured Dec 6, 2026, 64 at once:
+# default 47 calls/s p95 2.0 s; dop 1: 85 calls/s p95 0.86 s. Alone, both ~35 ms.
+PIPELINE_DOP = 1
 CONNECT_TIMEOUT_S = 5
 GATEWAY_USER = "pp_mcp_gateway"
 PASSWORD_VAR = "PW_pp_mcp_gateway"  # noqa: S105 (the variable name, not a password)
@@ -468,6 +472,7 @@ class Executor:
         try:
             cur = cn.cursor()
             cur.execute(f"SET query_timeout = {QUERY_TIMEOUT_S}")
+            cur.execute(f"SET pipeline_dop = {PIPELINE_DOP}")
             # EXECUTE AS takes no placeholder; agent_user matched agent_[0-9]{4} above.
             cur.execute(f"EXECUTE AS {agent_user} WITH NO REVERT")
             cur.execute("SELECT current_user()")

@@ -193,7 +193,7 @@ def test_each_call_uses_the_identity_of_that_call():
                 await c.call_tool("get_my_earnings", {"month": "2026-11"}, meta=meta)
 
     run(go())
-    assert [s.log[1][0] for s in sessions] == [
+    assert [s.log[2][0] for s in sessions] == [
         "EXECUTE AS agent_0054 WITH NO REVERT",
         "EXECUTE AS agent_0121 WITH NO REVERT",
     ]
@@ -221,3 +221,49 @@ def test_over_stdio_lists_tools_and_refuses_a_call_without_identity():
 def test_no_network_listener_in_the_server():
     src = (ROOT / "mcp_server" / "server.py").read_text()
     assert "streamable_http_app" not in src and "uvicorn" not in src and "sse" not in src.lower()
+
+
+class SlowExecutor(StubExecutor):
+    """Records how many calls run at the same time."""
+
+    def __init__(self):
+        super().__init__()
+        import threading
+
+        self.lock, self.now, self.peak = threading.Lock(), 0, 0
+
+    def run_logged(self, agent_user, tool_name, args):
+        import time
+
+        with self.lock:
+            self.now += 1
+            self.peak = max(self.peak, self.now)
+        time.sleep(0.05)
+        with self.lock:
+            self.now -= 1
+        return super().run_logged(agent_user, tool_name, args)
+
+
+def test_tool_calls_at_once_are_capped_by_the_setting_and_the_rest_wait():
+    """Card 5.1: the cap comes from agent.yaml, not from anyio's default thread pool (40)."""
+    ex = SlowExecutor()
+    server = build_server(ex, MemoryEventLog(), RateLimiter(10**6, 60), max_parallel=3)
+
+    async def go():
+        async with Client(server) as c:
+            metas = [{"pennyperfect/agent_user": f"agent_{i + 1:04d}"} for i in range(12)]
+            rs = await asyncio.gather(
+                *(c.call_tool("get_my_earnings", {"month": "2026-11"}, meta=m) for m in metas)
+            )
+            return [json.loads(r.content[0].text) for r in rs]
+
+    results = run(go())
+    assert ex.peak == 3 and len(ex.calls) == 12
+    assert all("error" not in r for r in results)  # waited, never refused
+
+
+def test_capacity_setting_is_a_positive_number_below_the_gateway_connection_limit():
+    from mcp_server.agent import settings
+
+    n = settings()["capacity"]["max_parallel_tool_calls"]
+    assert isinstance(n, int) and 1 <= n < 1024  # pp_mcp_gateway max_user_connections

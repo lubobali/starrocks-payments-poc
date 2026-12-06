@@ -82,9 +82,20 @@ def _meta_str(meta: dict, key: str, cap: int = 64) -> str | None:
     return v[:cap] if isinstance(v, str) else None
 
 
-def build_server(executor: Executor, log, limiter: RateLimiter | None = None) -> Server:
+def build_server(
+    executor: Executor,
+    log,
+    limiter: RateLimiter | None = None,
+    max_parallel: int | None = None,
+) -> Server:
     if limiter is None:
         limiter = RateLimiter(settings()["budgets"]["tool_calls_per_minute"], 60)
+    # How many tool calls this process runs at once (card 5.1). Before, anyio's default thread
+    # pool (40) decided it by accident. Calls over the limit wait here, in order; StarRocks' query
+    # queue is the cluster-wide ceiling behind it (sql/12_resource_groups.sql).
+    tool_slots = anyio.CapacityLimiter(
+        max_parallel or settings()["capacity"]["max_parallel_tool_calls"]
+    )
     tool_defs = [
         types.Tool(
             name=d["name"],
@@ -114,7 +125,7 @@ def build_server(executor: Executor, log, limiter: RateLimiter | None = None) ->
             result, info = {"error": RATE_LIMITED}, CallInfo("rate_limited")
         else:
             result, info = await anyio.to_thread.run_sync(
-                executor.run_logged, agent_user, params.name, args
+                executor.run_logged, agent_user, params.name, args, limiter=tool_slots
             )
         text = result_json(result)
         event = tool_call_event(

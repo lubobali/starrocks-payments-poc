@@ -34,3 +34,6 @@ CLAUDE.local.md
 
 # AI eval runs (answers and usage; the summary goes in docs/ai-agent.md)
 evals/results/
+
+# Load-test runs (card 5.1): per-agent latencies; the summary goes in docs/benchmark-300-agents.md
+benchmarks/results/
