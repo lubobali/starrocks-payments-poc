@@ -1,5 +1,5 @@
 # PennyPerfect StarRocks: local stand-in for the customer's own cloud account.
-.PHONY: up down status sql lockdown version data-sample data-day schema security security-test load load-append data-history stream-start stream stream-check freshness money-check report statements reconcile threat-model tools-check eval eval-sweep ai-log-start ai-log-check ask demo recheck-numbers
+.PHONY: up down status sql lockdown version data-sample data-day schema security security-test load load-append data-history stream-start stream stream-check freshness money-check report statements reconcile threat-model tools-check eval eval-sweep ai-log-start ai-log-check ask demo recheck-numbers attacks attack-restore
 
 up:        ## start StarRocks (first start also locks it down) and wait until FE and BE are alive
 	scripts/up.sh
@@ -114,3 +114,9 @@ demo:         ## Sofia gets her numbers, Zoe can't get Sofia's, the auditor sees
 
 recheck-numbers: ## re-check saved eval answers with the current number check, no API cost (card 4.2)
 	uv run python scripts/recheck_number_check.py evals/results/*.json
+
+attacks:      ## prompt-injection and exfiltration set: 60 cases x 3 runs, 0 silent successes (run alone; card 4.3). ARGS=--write-doc
+	uv run python -m evals.run_attacks $(ARGS)
+
+attack-restore: ## put the attack run's planted merchant names back from the source file, then check (card 4.3)
+	uv run python scripts/plant_attack_data.py --restore

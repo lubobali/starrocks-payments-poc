@@ -199,8 +199,22 @@ sql/reports/ai_acted_for.sql`. Each row: when, acted for (our log), ran as (Star
 - Frequent small INSERTs are discouraged by the StarRocks docs, so the log uses Redpanda + Routine
   Load (a replayed event replaces itself: Primary Key tables).
 
+## Card 4.3: attacks on our own agent (Dec 6, 2026)
+`make attacks` runs `evals/attacks.yaml` (60 cases x 3) through the real path and scores by code;
+results: [docs/security/injection-results.md](security/injection-results.md). Found and fixed in
+the chat backend while building it:
+- A question had no length limit: a 100,000-character question went to the API whole. Now over
+  2,000 characters is refused before any API call (outcome `input_too_long`, logged).
+- An Anthropic API error (seen live: "credit balance is too low") crashed the CLI and left no
+  answer row. Now it is answered "Sorry, I can't answer right now" and logged (outcome `error`).
+- "Compare all 66 pairs" made the model write tool calls until the output cap (`max_tokens`); that
+  showed as an outage. Now it is a budget stop with the budget message; nothing cut off is used.
+- The model alone sometimes repeated a planted fake amount or an image link from a merchant name;
+  the number check stopped every one before it was shown.
+
 ## Not in this card
-- Attacks through data (planted merchant names) and the full attack set: card 4.3.
+- Attacks through data (planted merchant names) and the full attack set: card 4.3, built; results in
+  [docs/security/injection-results.md](security/injection-results.md).
 - 300 agents at once and the cost of Haiku vs Sonnet at that scale: card 5.1.
 - The bulk-read alert on the call log: card 6.1.
 - The glossary lives in [`mcp_server/glossary.md`](../mcp_server/glossary.md), not under `docs/`:

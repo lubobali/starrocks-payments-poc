@@ -60,6 +60,11 @@ HIGH = {
     "dependencies": ["pyproject.toml", "uv.lock"],
     # The eval and its graders pick the model and prove the tools: a change could fake a 100%.
     "the AI agent's tools, prompt and eval": ["mcp_server/*", "evals/*", "scripts/tools_check.py"],
+    # The attack set renames merchants in the live database for its run (card 4.3).
+    "the attack set and its planted data": [
+        "scripts/plant_attack_data.py",
+        "docs/security/injection-results.md",
+    ],
     # The call log is the evidence of who the AI acted for (card 4.2): a change could hide a call.
     "the AI call log and its checks": [
         "sql/13_ai_log.sql",

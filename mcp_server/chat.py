@@ -10,6 +10,11 @@ Flow for one question:
   -> number check (mcp_server/number_check.py): a failed answer is replaced by the tool rows
   -> the answer is logged (pp.ai_answers) and only then shown. No log, no answer.
 
+Before any API call: a question longer than QUESTION_CAP characters is refused (card 4.3: a
+100,000-character question went to the API whole). An API error (no credit, overload, network)
+is answered with CANT_NOW and still logged, outcome "error" (card 4.3: it used to crash the CLI
+with no answer row).
+
 API choices (Claude docs, checked Dec 6, 2026), unchanged from 4.1: tool_choice auto, strict tool
 schemas, effort in output_config, no temperature, no prefill, system prompt and tools cached,
 the whole assistant content sent back each round, stop_reason "refusal" reported as its own outcome.
@@ -29,6 +34,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
 
+import anthropic
 import anyio
 from mcp import Client, MCPError, StdioServerParameters
 
@@ -47,6 +53,8 @@ OVER_BUDGET = (
 )
 CANT_NOW = "Sorry, I can't answer right now. Please try again in a minute."
 REFUSED = "I can't answer that."
+QUESTION_CAP = 2000  # characters; the log keeps the first 1,000 bytes (sql/13_ai_log.sql)
+TOO_LONG = f"That question is too long. Please ask in under {QUESTION_CAP:,} characters."
 NOTICE = (
     "Notice: your question, the answer and every tool call are logged for audit and kept 18 "
     "months (pp_ai, read by security only). Fixed reports without AI: docs/reports.md."
@@ -59,7 +67,8 @@ class Answer:
     question_id: str
     text: str = ""  # what the agent saw
     model_text: str = ""  # what the model wrote (differs when the number check failed)
-    outcome: str = "answered"  # answered, fallback, refusal_trimmed, rate_limited, budget, error
+    # answered, fallback, refusal_trimmed, rate_limited, budget, input_too_long, error
+    outcome: str = "answered"
     stop_reason: str = ""
     refusal_category: str | None = None
     tool_calls: list[dict] = field(default_factory=list)  # name, input, result
@@ -155,8 +164,15 @@ class Chat:
         question = mask_card_numbers(question)  # before the API call, the check and the log
         if not allow_all([self.per_minute, self.per_day], agent_user):
             out.outcome, out.stop_reason, out.text = "rate_limited", "rate_limited", TOO_MANY
+        elif len(question) > QUESTION_CAP:
+            out.outcome, out.stop_reason, out.text = "input_too_long", "input_too_long", TOO_LONG
         else:
-            await self._loop(agent_user, question, out)
+            try:
+                await self._loop(agent_user, question, out)
+            except anthropic.APIError as e:  # message only to stderr: it may name the account
+                print(f"chat: Claude API error ({type(e).__name__})", file=sys.stderr)
+                out.outcome, out.stop_reason, out.text = "error", "api_error", CANT_NOW
+                out.model_text, out.number_check = "", None
         out.cost_usd = api_cost(self.model, out.usage)
         out.seconds = time.monotonic() - t0
         return await self._log_then_show(agent_user, question, out)
@@ -186,6 +202,11 @@ class Chat:
                 details = getattr(resp, "stop_details", None)
                 out.refusal_category = getattr(details, "category", None)
                 out.text = REFUSED
+                return
+            if resp.stop_reason == "max_tokens":
+                # Card 4.3: "compare all 66 pairs" made the model write tool calls until the output
+                # cap. A cut-off answer or tool list is never used: it is a budget stop.
+                out.outcome, out.stop_reason, out.text = "budget", "max_tokens", OVER_BUDGET
                 return
             if resp.stop_reason == "tool_use":
                 if round_no == max_rounds:
@@ -325,8 +346,6 @@ async def open_chat(
 ):
     """The backend: our MCP server as a child process, the Claude client, the call log.
     `cfg` replaces agent.yaml (the eval raises the per-agent rate limits, nothing else)."""
-    import anthropic
-
     from mcp_server.events import KafkaEventLog
 
     cfg = cfg or settings()
