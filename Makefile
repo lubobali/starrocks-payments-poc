@@ -1,5 +1,5 @@
 # PennyPerfect StarRocks: local stand-in for the customer's own cloud account.
-.PHONY: up down status sql lockdown version data-sample data-day schema security security-test load load-append data-history stream-start stream stream-check freshness money-check report statements reconcile
+.PHONY: up down status sql lockdown version data-sample data-day schema security security-test load load-append data-history stream-start stream stream-check freshness money-check report statements reconcile threat-model
 
 up:        ## start StarRocks (first start also locks it down) and wait until FE and BE are alive
 	scripts/up.sh
@@ -31,9 +31,10 @@ data-day:     ## one full day at real size: 5,000 merchants, ~2M transactions
 schema:       ## create the database, tables, MVs, secure views and roles (safe to re-run)
 	scripts/apply_sql.sh
 
-security:     ## users per agent and staff, audit table loader, SQL blacklist (safe to re-run; after schema + load)
+security:     ## users per agent and staff, limits, audit table loader, SQL blacklist (safe to re-run; after schema + load)
 	scripts/sr_sql.sh < sql/08_security.sql
 	uv run python scripts/create_users.py
+	scripts/sr_sql.sh < sql/12_resource_groups.sql
 	scripts/audit_setup.sh
 	scripts/sql_blacklist.sh on
 
@@ -79,6 +80,9 @@ statements:   ## processor statements with planted mistakes (12 full, 24 history
 	uv run python -m generator.cli --statements-only --statement-errors 24 --out data/history
 	scripts/with_files_allowed.sh scripts/load_statements.sh full
 	scripts/with_files_allowed.sh scripts/load_statements.sh history
+
+threat-model: ## every threat row names an existing file, an open card or a reason (card 1.4)
+	uv run python scripts/check_threat_model.py --check-issues
 
 reconcile:    ## money to the cent: MVs fresh, DuckDB = Python = StarRocks, statements, live topic, row access
 	uv run python scripts/reconcile.py

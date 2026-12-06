@@ -16,8 +16,9 @@
 - Random passwords go only to .secrets/db_users.env (git-ignored, mode 600) as PW_<user>=...
   A user that exists and already has a password there keeps it.
 - SQL with passwords goes to the mysql client on stdin, never on a command line.
-- Agent users get at most 10 connections and a 30 s query timeout (one agent cannot exhaust the
-  cluster); every user gets its role as the default role, because a granted role that is not
+- Agent users get 10 connections and a 30 s query timeout as defaults. They are not limits: a user
+  can raise both itself in 4.1.8; the ceiling is the resource group (sql/12_resource_groups.sql,
+  card 1.4). Every user gets its role as the default role, because a granted role that is not
   active gives no privileges.
 Run sql/08_security.sql first (roles and views).
 """

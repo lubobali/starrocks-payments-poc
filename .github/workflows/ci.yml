@@ -27,6 +27,9 @@ jobs:
     name: quality and security
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: read # the threat-model guard checks that every "planned" card is still open
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -55,6 +58,11 @@ jobs:
 
       - name: Same hooks as local (file checks, PAN guard, pytest, ruff)
         run: uvx "prek==${PREK_VERSION}" run --all-files --show-diff-on-failure
+
+      - name: Threat model, planned cards still open (docs/threat-model.md)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv run python scripts/check_threat_model.py --check-issues
 
       - name: Dependency audit (known vulnerabilities)
         run: |

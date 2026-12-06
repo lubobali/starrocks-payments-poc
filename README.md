@@ -158,19 +158,28 @@ do when the job pauses: [runbook](docs/runbook.md).
 
 ## Who can see what (roles and secure views)
 ```bash
-make security               # 300 agent users + staff users, audit table loader, SQL blacklist
+make security               # 300 agent users + staff users, limits, audit table loader, SQL blacklist
 make security-test          # every agent's rows, attacks, audit trail, classification, speed
 ```
 Each sales agent has their own StarRocks user and sees **only their own merchants, transactions and
 earnings**, through views in `pp_secure` that filter by who is asking. The AI agent will use one
 gateway login that switches to the asking agent's user (`EXECUTE AS`), so it gets exactly the same
 rows. Tested for **all 300 agents: 0 differences**, the sum over all agents = the company total, and
-**104 attack and access checks pass** (denied tables, bypass tries, error side channels, columns,
-unknown and inactive users). Testing found an error side channel in the first view design; it is
+**113 attack and access checks pass** (denied tables, bypass tries, error side channels, columns,
+unknown and inactive users, resource limits). Testing found an error side channel in the first view design; it is
 closed and the probes stay in the suite. Agent questions run in **0.04-0.25 s** through the views.
 Every login (failed ones too) and every denied query is in the audit log and in a SQL audit table.
 The live stream now runs as a loader user, not root, with no loss across the switch. Details and
 the production path: [docs/security-model.md](docs/security-model.md).
+
+### Threat model
+[docs/threat-model.md](docs/threat-model.md): what we protect, what can go wrong at each trust
+boundary (STRIDE), privacy (LINDDUN), and the AI agent (OWASP LLM 2025, OWASP Agentic 2026, MITRE
+ATLAS, MCP). **57 threats, each built (with its test), planned (with its card) or accepted (with the
+reason).** `make threat-model`, prek and CI fail if a row names a file that does not exist, a planned
+card that is closed, or if any framework item is missing. Writing it found that session limits are
+not limits in StarRocks 4.1.8 (a user can raise its own), so every resource group now has a ceiling,
+tested with a runaway query.
 
 ## Run StarRocks locally
 StarRocks **4.1.8** (`starrocks/allin1-ubuntu:4.1.8`, pinned by digest in `compose.yaml`), one FE and one BE
@@ -193,5 +202,5 @@ Locked down from the first minute:
 - Apps and the AI agent never use root: they get their own least-privilege users ([security model](docs/security-model.md)).
 
 ## Status
-Iteration 0 done: repo layout and secret scan (0.1), StarRocks running and locked down (0.2). Iteration 1: sales handoff and plan (1.1), architecture (1.2), data classification and card-data rules (1.3). Iteration 2: money rules and data generator (2.1), star schema and bulk load (2.2), live stream with Routine Load (2.4). Iteration 3: residual and commission MVs (3.1), roles and per-agent row access (3.2), reconciliation to the cent (3.3). The work is planned as agile iterations on the project board (issues and milestones in this repo).
+Iteration 0 done: repo layout and secret scan (0.1), StarRocks running and locked down (0.2). Iteration 1: sales handoff and plan (1.1), architecture (1.2), data classification and card-data rules (1.3). Iteration 2: money rules and data generator (2.1), star schema and bulk load (2.2), live stream with Routine Load (2.4). Iteration 3: residual and commission MVs (3.1), roles and per-agent row access (3.2), reconciliation to the cent (3.3), threat model (1.4). The work is planned as agile iterations on the project board (issues and milestones in this repo).
 The results table, architecture diagram and go-live report will be added here as the iterations finish.

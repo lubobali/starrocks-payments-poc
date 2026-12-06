@@ -1,0 +1,223 @@
+# Threat model (card 1.4)
+
+> What we protect, what can go wrong at each trust boundary, what we do about it, and the proof.
+> PennyPerfect Payments on StarRocks **4.1.8** (open source), on this Mac. Data is fictional but
+> handled as real payments data.
+>
+> **Last review: 2026-12-05** (end of iteration 3, card 1.4). Reviewed again at the end of every
+> iteration, as a step of that iteration's last card.
+
+**Method.** The [Threat Modeling Manifesto](https://www.threatmodelingmanifesto.org/)'s four
+questions. **STRIDE** per trust boundary
+([Microsoft](https://learn.microsoft.com/en-us/training/modules/tm-use-a-framework-to-identify-threats-and-find-ways-to-reduce-or-eliminate-risk/1b-threat-modeling-framework)),
+**[LINDDUN](https://linddun.org/threat-types/)** for privacy, and for the AI parts the
+[OWASP Top 10 for LLM Applications 2025](https://genai.owasp.org/llm-top-10/) (LLM01-LLM10), the
+[OWASP Top 10 for Agentic Applications 2026](https://genai.owasp.org/agentic-applications-2026/)
+(ASI01-ASI10), [MITRE ATLAS](https://github.com/mitre-atlas/atlas-data) v2026.11 technique IDs and the
+[MCP security best practices](https://modelcontextprotocol.io/specification/2026-07-28/basic/security_best_practices)
+(spec 2026-07-28). For PCI DSS v4.0.1 this supports 6.2.4 (prevent common software attacks) and 12.3.1
+(targeted risk analysis); PCI DSS does not ask for a threat model by name.
+
+**Status words.** Every row has one, and `scripts/check_threat_model.py` (prek and CI) checks it:
+
+| Status | Means | The last cell must name |
+|---|---|---|
+| built | done and tested | the test, script or config that enforces it (the file must exist) |
+| planned | not built yet | the card that builds it (`#NN`); CI fails if that card is closed |
+| accepted | a known limit we live with | the reason, and the production answer |
+
+The guard also fails if a framework item (every LLM and ASI item, every STRIDE letter, every LINDDUN
+type) is named by no row, so nothing is skipped by forgetting it.
+
+## 1. What are we working on?
+
+PennyPerfect is a payments ISO: 5,000 merchants, 300 sales agents paid a commission on each
+merchant's processing, 294M transactions over 12 months plus a live stream. Agents ask questions
+about their own book (today SQL in tests; from iteration 4 through an AI chat). Finance reconciles
+what processors pay.
+
+**What we protect**
+
+| Asset | Class ([data-classification.yaml](data-classification.yaml)) | Why it matters |
+|---|---|---|
+| Merchant bank account token and last 4 | Restricted | payout fraud |
+| Card token, BIN | Confidential (token never shown) | linking a card holder's purchases |
+| Transactions, merchants, an agent's earnings | Confidential | one agent must not see another's book |
+| Money numbers (fees, residuals, commissions) | integrity | agents are paid from them |
+| Database passwords, root password, Claude API key | secret | everything else depends on them |
+| Audit trail | integrity | proof of who saw what |
+| The cluster and the stream | availability | 300 agents and live sales |
+
+No full card number and no CVV exist anywhere (ADR 0001).
+
+**Trust boundaries**
+
+```mermaid
+flowchart LR
+  subgraph B1[B1 people]
+    SA[Sales agents]
+    FIN[Finance and admins]
+  end
+  subgraph B2[B2 AI, iteration 4]
+    CHAT[Chat app and AI agent]
+    LLM[(LLM provider)]
+  end
+  subgraph B3[B3 MCP server]
+    MCP[Fixed tools, gateway user]
+  end
+  subgraph B4[B4 StarRocks 4.1.8]
+    FE[FE: users, roles, secure views, resource groups]
+    BE[BE: tables, MVs]
+    AUD[(Audit log and table)]
+  end
+  subgraph B5[B5 stream]
+    PROD[Sales producer] --> RP[(Redpanda topic)]
+  end
+  subgraph B6[B6 files and S3]
+    PQ[(Parquet files)]
+    S3[(S3, v2)]
+  end
+  subgraph B7[B7 admin host]
+    MAC[Mac, Docker, .env, .secrets]
+  end
+  subgraph B8[B8 supply chain]
+    GH[GitHub, CI, images, packages]
+  end
+  SA --> CHAT
+  CHAT <--> LLM
+  CHAT --> MCP
+  MCP -- EXECUTE AS the agent --> FE
+  FIN -- SQL, trusted staff --> FE
+  RP -- Routine Load as pp_loader --> FE
+  PQ -- FILES() load as pp_loader --> FE
+  FE --> BE
+  FE --> AUD
+  MAC --> FE
+  GH --> MAC
+```
+
+| Boundary | What crosses it | Today |
+|---|---|---|
+| B1 people → apps | sign-in, questions | agents get no SQL login in production; SQL users exist for tests |
+| B2 chat app ↔ LLM provider | prompts and tool results leave the company | iteration 4 |
+| B3 AI agent → MCP server | tool calls | iteration 4 (card 4.2) |
+| B4 users → StarRocks | SQL on port 9030, HTTP 8030/8040 | ports on 127.0.0.1, no TLS |
+| B5 producer → Redpanda → StarRocks | sales messages | plaintext Kafka on 127.0.0.1 (ADR 0002) |
+| B6 files / S3 → StarRocks | batch loads, statements | local files; S3 in v2 |
+| B7 admin host | passwords, keys, Docker | this Mac |
+| B8 supply chain | code, packages, images, Actions | GitHub, CI |
+
+## 2. What can go wrong? 3. What are we going to do about it?
+
+Columns: ID, category (STRIDE letter, LINDDUN type, or OWASP and ATLAS IDs), threat, control, status,
+proof.
+
+### Security (STRIDE per boundary)
+
+**B1 people and B4 StarRocks users**
+
+| ID | STRIDE | Threat | Control | Status | Test, file or card |
+|---|---|---|---|---|---|
+| T01 | S | Someone signs in as a sales agent with a stolen password | Production: SSO with MFA and lockout; agents get no SQL login, only the chat app | planned | sign-in in 4.2 (#14); leaked-password drill 7.3 (#32) |
+| T02 | E | A sales agent sees another agent's merchants, transactions or earnings | Secure views filter by `current_user()` against `dim_agent`; SELECT on named views only; all 300 agents tested | built | `scripts/test_row_access.py`, `sql/08_security.sql` |
+| T03 | S | Password guessing on port 9030: StarRocks 4.1.8 has no lockout and no password rules (checked in the source) | Port on 127.0.0.1; long random passwords; every failed login in the audit log; production: SSO or LDAP, which lock out | built | `compose.yaml`, `scripts/create_users.py`, `scripts/test_audit.py` |
+| T04 | S, R | Many failed logins or odd access go unnoticed | Security watcher agent reads the audit table | planned | 6.1 (#29) |
+| T05 | I | SQL and passwords travel in plain text: no TLS on 9030 and 8030 here, and the BE HTTP port 8040 has no TLS at all in 4.1.8 | Every port bound to 127.0.0.1 | accepted | Local Mac only (`compose.yaml`). Production: `ssl_force_secure_transport`, FE HTTPS, `enable_http_auth`, and 8030/8040 on a private network only |
+| T06 | E | A user reads files on the server through a table function that has no privilege check of its own (public issue 79980; more reported privately to the vendor) | SQL blacklist for every user, root too; admin loads lift it only for the load; no SQL login for untrusted people | built | `scripts/sql_blacklist.sh`, `scripts/with_files_allowed.sh`, `scripts/test_row_access.py` |
+| T07 | E | A user with a SQL login escalates: GRANT to self, SET ROLE, EXECUTE AS another agent, CREATE, DROP, another user's password | Least-privilege roles, each the default role; all denied in tests | built | `scripts/test_row_access.py` |
+| T08 | I | An error or timing side channel tells an agent that another agent's merchant exists | LIMIT wall keeps the caller's filters outside the security join; 8 error probes and a timing probe on 3 views | built | `scripts/test_row_access.py` |
+| T09 | D | One user slows the cluster for everyone: in 4.1.8 a user can raise its own query timeout and connection limit and choose any resource group by name | A CPU and memory ceiling on every resource group, agents strictest; runaway agent query stopped (tested) | built | `sql/12_resource_groups.sql`, `scripts/test_row_access.py` |
+| T10 | D | A user with a SQL login opens many connections (it can raise its own limit), each capped per query | No SQL login for untrusted people; per-query ceilings; limits tuned under 300 sessions | planned | 5.1 (#11) |
+| T11 | I | Query profiles show every user the SQL text of everyone's queries (default setting) | `authorization_enable_query_profile_access_check` on; tested both ways | built | `config/starrocks/fe.conf`, `scripts/test_row_access.py` |
+| T12 | I | System tables show every user the metadata of all load jobs (tables, row counts, who loaded, Kafka broker and topic); no data rows | No SQL login for untrusted people; the AI's fixed tools never read system tables | accepted | Metadata only; no setting hides it in 4.1.8; reported as product feedback; agents get no SQL login (`docs/security-model.md`) |
+| T13 | T | Money data is changed: an UPDATE, a DELETE or a wrong load | Only `pp_loader` inserts and cannot read; `pp_dba` for admin; reconciliation to the cent with three engines | built | `scripts/reconcile.py`, `scripts/test_row_access.py` |
+| T14 | R | Nobody can prove who ran which query | Audit log with the connection module; AuditLoader table kept 18 months; the gateway logs both names | built | `scripts/test_audit.py`, `sql/09_audit.sql` |
+| T15 | T, R | The audit trail is changed or deleted: StarRocks writes plain files and a normal table, no tamper protection | Only the audit loader inserts, only the auditor reads; the log is on its own volume | accepted | Local Mac only (`sql/09_audit.sql`). Production: copy the log to append-only storage (S3 Object Lock), listed in the go-live report |
+| T16 | E | Root is used for daily work, so one mistake or leak has full power | Root for users and grants only; daily admin `pp_dba`; the stream job moved from root to `pp_loader` with live traffic | built | `scripts/stream_handover.py`, `scripts/stream_check.py` |
+| T17 | I | Someone with the disk reads the data: open-source 4.1.8 has no supported encryption at rest (code exists, but no docs and the key sits in a config file) | macOS disk encryption on this Mac | accepted | Production: encrypted volumes (cloud disk encryption or LUKS) under the BE storage; revisit if StarRocks documents encryption at rest |
+| T18 | D | Data is lost and cannot be rebuilt | Today the generator is deterministic and the files are hash-checked; production needs BACKUP SNAPSHOT to a repository and a restore drill | planned | runbook 7.4 (#17) |
+
+**B5 stream, B6 files and S3**
+
+| ID | STRIDE | Threat | Control | Status | Test, file or card |
+|---|---|---|---|---|---|
+| T19 | S, T | Anyone who reaches the broker writes fake sales to the topic: plaintext Kafka, no SASL | Redpanda port on 127.0.0.1 only | accepted | Local Mac only (`compose.yaml`); production: TLS, SASL/SCRAM and ACLs (`docs/adr/0002-live-stream.md`) |
+| T20 | T | Bad or replayed messages change the totals | Job rules (required fields, whole-number amounts, error ratio); Primary Key keeps one row per txn_id; the topic is reconciled row by row | built | `scripts/reconcile.py`, `scripts/stream_check.py`, `tests/test_stream.py` |
+| T21 | D | The stream stops and nobody notices | Check that sent = loaded + rejected + filtered + waiting; runbook entry | built | `scripts/stream_check.py`, `docs/runbook.md` |
+| T22 | T | A load file is wrong or changed | Control totals per file; DuckDB reads the raw files on its own | built | `scripts/verify_load.py`, `scripts/reconcile.py` |
+| T23 | I, E | The S3 bucket is public or a key has too much access | One bucket, block public access, least-privilege role, $10 alarm | planned | 2.3 (#7) |
+
+**B7 admin host, B8 supply chain**
+
+| ID | STRIDE | Threat | Control | Status | Test, file or card |
+|---|---|---|---|---|---|
+| T24 | I | A password or the API key leaks into a commit, a log or a command line | `.env` and `.secrets/` git-ignored, mode 600; passwords by environment variable name, never on a command line; gitleaks in prek and CI over full history | built | `prek.toml`, `.github/workflows/ci.yml`, `scripts/create_users.py` |
+| T25 | I | A full card number enters the repo or the data | Tokens only (ADR 0001); a Luhn check blocks card numbers in every commit; the classification check on live views | built | `scripts/check_no_card_numbers.py`, `tests/test_check_no_card_numbers.py`, `docs/adr/0001-card-data.md` |
+| T26 | S, E | A leaked agent password is used before anyone notices | Incident drill: find it in the audit table, lock the user, rotate | planned | 7.3 (#32) |
+| T27 | T | A container image is swapped | Images pinned by digest | built | `compose.yaml` |
+| T28 | T, E | A bad package or a changed GitHub Action runs in CI | `uv.lock` with `--locked`, pip-audit, Actions pinned by SHA, zizmor, Dependabot, SBOM, CodeQL once public | built | `.github/workflows/ci.yml`, `.github/dependabot.yml`, `uv.lock` |
+| T29 | T | The audit plugin download is changed | sha256 checked before install | built | `scripts/audit_setup.sh` |
+| T30 | T | A code change weakens security and nobody sees it | CI on every push today; an AI security review of every change | planned | 6.3 (#31) |
+| T31 | I | The repo goes public with a secret or private notes | Private notes git-ignored; go-public checklist: full gitleaks scan, secret scanning, push protection, a ruleset that needs CI | planned | 8.3 (#20) |
+| T32 | R | This threat model claims more than the repo shows | The guard: every claim names an existing file, an open card or a reason | built | `scripts/check_threat_model.py`, `tests/test_check_threat_model.py` |
+
+### Privacy (LINDDUN)
+
+| ID | LINDDUN | Threat | Control | Status | Test, file or card |
+|---|---|---|---|---|---|
+| P01 | Linking | A card's purchases are linked across merchants through its token | The token is in no view; agents see brand and last 4 only | built | `scripts/check_schema_classification.py`, `docs/data-classification.yaml` |
+| P02 | Identifying | BIN, last 4, merchant and time together narrow down a card holder | BIN for finance only; agent views have no BIN | built | `scripts/check_schema_classification.py` |
+| P03 | Non-repudiation | Every query an agent runs is logged with their name for 18 months, so they cannot deny it | Only the auditor role reads the audit table; daily partitions dropped after 18 months | accepted | Needed for PCI DSS requirement 10 (audit trails) and for disputes; access limited to `pp_auditor` (`sql/09_audit.sql`) |
+| P04 | Detecting | An agent learns that a merchant exists in another agent's book | The LIMIT wall; error and timing probes | built | `scripts/test_row_access.py` |
+| P05 | Data disclosure | Customer data goes to the LLM provider in prompts and tool results | Tools return only what the agent may see, never a token or bank detail; provider without training on our data and with short retention | planned | 4.2 (#14) |
+| P06 | Data disclosure | Merchant bank details are seen by people who do not pay merchants | Only the finance admin view has them | built | `scripts/test_row_access.py` |
+| P07 | Unawareness & Unintervenability | Sales agents do not know what the AI logs and sends to the model, and cannot opt out | A plain notice in the chat app and the onboarding guide; a non-AI path (fixed reports) stays | planned | 4.2 (#14) |
+| P08 | Non-compliance | Data is kept longer than needed, or card data falls into PCI scope | No full card number stored (ADR 0001); audit kept 18 months by partition; data is fictional | built | `docs/adr/0001-card-data.md`, `sql/09_audit.sql` |
+
+### AI agent (OWASP LLM 2025, OWASP Agentic 2026, MITRE ATLAS, MCP)
+
+| ID | OWASP and ATLAS | Threat | Control | Status | Test, file or card |
+|---|---|---|---|---|---|
+| A01 | LLM01, ASI01, AML.T0051.000 | Direct prompt injection: an agent tells the AI to show other agents' data or to ignore its rules | The model never has more rights than the asking agent (gateway runs as that agent); fixed tools only; an attack test set on every run | planned | 4.2 (#14), 4.3 (#27), red team 6.2 (#30) |
+| A02 | LLM01, ASI06, AML.T0051.001, AML.T0080 | Indirect injection: text inside the data (a merchant name, a ticket) carries instructions | Tool results are marked as data; tools cannot write; injected test rows in the test set | planned | 4.3 (#27) |
+| A03 | LLM02, ASI03, AML.T0086 | The AI pulls another agent's data through a tool call | The MCP gateway reads nothing itself; each question runs `EXECUTE AS` the asking agent `WITH NO REVERT`; tested | built | `scripts/test_row_access.py` |
+| A04 | LLM05, ASI05 | AI output runs as code: the model writes SQL or code that is executed | No free SQL and no code tool; fixed tools with typed parameters | planned | 4.1 (#13), 4.2 (#14) |
+| A05 | LLM06, ASI02, AML.T0053, AML.T0101 | Excessive agency: a tool that writes, deletes or reads more than the question needs | Read-only tools on views, an allow-list, parameter checks | planned | 4.2 (#14) |
+| A06 | LLM07, AML.T0084 | The system prompt leaks rules or secrets | No secrets or access rules in the prompt; access is decided by StarRocks | planned | 4.2 (#14) |
+| A07 | LLM09, ASI09 | The model invents or miscounts an amount and the agent trusts it | SQL does the math; a number check compares every amount in the answer with the tool results | planned | 4.1 (#13), 4.2 (#14) |
+| A08 | LLM10, ASI08, AML.T0034.002 | Unbounded consumption: tool loops, huge queries, token cost | Query ceilings are built (T09); budgets per question for tool calls and tokens; 300 agents at once | planned | 4.2 (#14), 5.1 (#11) |
+| A09 | LLM03, ASI04, AML.T0010.005, AML.T0110 | A third-party MCP server or tool package is poisoned | Our own MCP server, no third-party tools; packages locked and audited | planned | 4.2 (#14) |
+| A10 | LLM04 | Training data or model poisoning | We do not train or fine-tune; a hosted model only | accepted | No training or fine-tuning in this design; if we ever train, this row becomes planned |
+| A11 | LLM08, AML.T0070 | Vector store or RAG poisoning | No vector store or RAG: answers come from SQL tools | accepted | No embeddings or vector store in this design; if one is added, this row becomes planned |
+| A12 | ASI07, AML.T0118 | Agents talk to each other insecurely (watcher, red team, review agents) | Agents share no channel; each has its own read-only user; results go to files and CI | planned | 6.1 (#29), 6.2 (#30) |
+| A13 | ASI10 | A security agent acts outside its task | Read-only users; a human approves any action; every run logged | planned | 6.1 (#29) |
+| A14 | ASI03, MCP confused deputy, token passthrough | The MCP server uses its own rights for a user, or passes a user's token on to StarRocks | Gateway has no rights of its own; per-question `EXECUTE AS`; the server accepts no tokens issued for something else | planned | 4.2 (#14) |
+| A15 | MCP local server compromise, state handle hijacking | A local MCP server runs with too much access, or one user's session state is reused for another | stdio only, no network port; one StarRocks session per question | planned | 4.2 (#14) |
+| A16 | ASI09, AML.T0100 | The AI pushes an agent to act on a wrong or planted answer | The AI only answers, takes no actions, and shows where each number came from | planned | 4.2 (#14) |
+| A17 | ASI01, AML.T0051 | New 2026 attack techniques are missing from this model | Research spike reads ATLAS v2026.11 and OWASP updates and adds rows | planned | 4.0 (#28) |
+
+## 4. Did we do a good enough job?
+
+**What the guard proves.** Every row has a status. Every file a built row names exists, so a
+renamed or deleted test fails CI. Every planned row names a card, and in CI that card must still be
+open: closing a card without updating its rows fails the build. Every framework item is named by a
+row. `make threat-model` runs it locally.
+
+**What the guard cannot prove.** That a named test really tests the threat: that is the review.
+Built rows were checked by hand on 2026-12-05 against the tests' own output.
+
+**Found while writing this model** (all tested on our cluster, 4.1.8):
+- Session limits are defaults, not limits: a user can raise its own query timeout and connection
+  limit, and choose any resource group by name. Fixed with a ceiling on every group (T09).
+- Query profiles showed every user everyone's SQL text by default. Fixed with a setting (T11).
+- System tables show load job metadata to every user (T12): accepted, metadata only.
+- No failed-login lockout, no password rules, no TLS on the BE HTTP port, encryption at rest not
+  documented (T03, T05, T17).
+These go to StarRocks as product feedback (#19). The table-function finding (T06) went to the vendor
+privately; no details here until it is fixed.
+
+**Not covered yet.** The chat app itself (iteration 4), production hosting (cloud network, SSO
+setup), and people risks beyond the drill in 7.3.
+
+**Next review:** end of iteration 4, after the AI agent exists: most A rows move from planned to
+built, and the 4.0 spike may add rows.

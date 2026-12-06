@@ -21,7 +21,7 @@ flowchart LR
             SV["Secure views<br/>each agent sees only own rows"]
             AUD["Audit log<br/>every query, every user"]
         end
-        MCP["Our MCP server<br/>fixed read-only tools<br/>one database user per agent"]
+        MCP["Our MCP server<br/>fixed read-only tools<br/>gateway user, runs as the asking agent"]
         SUP["Superset dashboards<br/>for finance"]:::later
     end
 
@@ -33,7 +33,7 @@ flowchart LR
     PG -.->|"JDBC catalog"| RAW
     RAW --> MV --> SV
     SV -->|"every query logged"| AUD
-    SV -->|"SQL as that agent's read-only user"| MCP
+    SV -->|"SQL run as the asking agent (EXECUTE AS)"| MCP
     MCP <-->|"tool call / result"| AI
     SV -.-> SUP
 
@@ -49,7 +49,9 @@ flowchart LR
   only their own merchants and earnings, because open-source StarRocks has no built-in row-level
   security.
 - **The AI never touches tables.** It can only call fixed, read-only tools on our MCP server. Each
-  tool runs one fixed SQL query, logged in as that agent's own read-only user. SQL does the math.
+  tool runs one fixed SQL query as the agent who asked: the server logs in as `pp_mcp_gateway`, which
+  can read nothing itself, and switches to that agent with `EXECUTE AS ... WITH NO REVERT` (card 3.2).
+  SQL does the math.
 - **What leaves the account:** only the tool result for that one agent goes to the AI model, never raw
   tables or other agents' data. For a stricter customer the model can run inside their own AWS account
   (Claude on Amazon Bedrock), so nothing leaves it.
@@ -83,9 +85,9 @@ sequenceDiagram
     A->>C: "What did I earn in November?"
     C->>M: call tool my_earnings(month = 2026-11)
     Note over M: Fixed tool: Claude cannot write SQL
-    M->>S: fixed SQL, logged in as agent_maria (read-only)
+    M->>S: as pp_mcp_gateway: EXECUTE AS agent_maria WITH NO REVERT,<br/>then the fixed SQL
     S->>S: secure view keeps only Maria's rows,<br/>SQL sums the cents
-    S->>L: query recorded under agent_maria
+    S->>L: query recorded: user pp_mcp_gateway, for agent_maria
     S-->>M: result: 1,234.56
     M->>M: own log: Maria, via AI, tool my_earnings
     M-->>C: result, marked as data, not instructions
@@ -95,10 +97,12 @@ sequenceDiagram
 
 **In plain words**
 1. Claude does not write SQL. It can only pick a fixed tool and fill in its inputs (here, a month).
-2. The MCP server runs that tool's fixed SQL **as Maria's own read-only database user**, never as root.
+2. The MCP server logs in as a gateway user that can read nothing, switches to **Maria's own
+   read-only database user** for this question, and runs the tool's fixed SQL. It cannot switch back
+   or to another agent, and it never uses root.
 3. The secure view drops every row that is not Maria's, so even a wrong tool call cannot return another
    agent's data. The database does the math in exact cents.
-4. Two logs say who did what: the StarRocks audit log (database user `agent_maria`) and our server's
+4. Two logs say who did what: the StarRocks audit log (gateway user and `agent_maria`) and our server's
    log (Maria, through the AI, which tool). Together they answer "who did the AI act for?"
 5. Before the answer is shown, the number check makes sure every number in it came from the tool
    result. A made-up number is blocked.
@@ -106,4 +110,5 @@ sequenceDiagram
 **Docs**
 [User privileges](https://docs.starrocks.io/docs/administration/user_privs/authorization/User_privilege/) ·
 [Audit log (AuditLoader)](https://docs.starrocks.io/docs/administration/management/audit_loader/) ·
-[MCP tools](https://modelcontextprotocol.io/docs/concepts/tools)
+[MCP tools](https://modelcontextprotocol.io/docs/concepts/tools) ·
+What can go wrong at each step, and what stops it: [threat model](threat-model.md)

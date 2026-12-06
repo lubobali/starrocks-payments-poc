@@ -20,6 +20,9 @@
    sees it; the loader reads nothing.
 8. MCP gateway: reads nothing as itself; after EXECUTE AS an agent it sees exactly that agent's
    rows; it cannot become a finance, admin or loader user, and cannot switch a second time.
+9. Limits (card 1.4): every resource group has a CPU and memory ceiling (any user can choose any
+   group by name in 4.1.8); agents run in rg_agents, so a runaway query is stopped even after the
+   agent raises its own query_timeout; query profiles show each user only their own SQL.
 Passwords come from .secrets/db_users.env (scripts/create_users.py) and go to the client by
 environment variable name only.
 """
@@ -409,6 +412,50 @@ def test_gateway() -> None:
     check(not ok, "after switching, the session cannot switch to another agent")
 
 
+# ---------- 9. limits (card 1.4) ----------
+
+RUNAWAY = ("SELECT count(*) FROM pp_secure.sv_my_transactions a "
+           "JOIN pp_secure.sv_my_transactions b ON a.merchant_id = b.merchant_id")  # fmt: skip
+
+
+def test_limits() -> None:
+    groups = {}
+    for line in val("root", "SHOW RESOURCE GROUPS ALL").splitlines():
+        c = line.split("\t")  # name, id, cpu_weight, cores, mem_limit, cpu_s, rows, mem, conc, ...
+        groups.setdefault(c[0], (c[5], c[7]))
+    open_groups = [
+        g for g, (cpu, mem) in groups.items() if cpu in ("0", "null") or mem in ("0", "null")
+    ]
+    check(not open_groups and "rg_agents" in groups,
+          f"every resource group has a CPU and memory ceiling ({len(groups)} groups)",
+          f"no ceiling: {open_groups}" if open_groups else "")  # fmt: skip
+    rg = val("root", "SHOW RESOURCE GROUP rg_agents").split("\t")
+    check(rg[5] == "30" and "role=pp_agent" in rg[-1], "rg_agents: 30 CPU s a query, for pp_agent",
+          f"cpu={rg[5]} classifier={rg[-1].strip()}")  # fmt: skip
+
+    t0 = time.monotonic()
+    ok, out = run(ME, f"SET query_timeout = 3600; {RUNAWAY}")
+    secs = time.monotonic() - t0
+    check(not ok and "big query cpu limit" in out,
+          "agent raised its own timeout to 1 h: runaway query still stopped by rg_agents",
+          f"{secs:.0f} s" + ("" if not ok else " -> RAN TO THE END"))  # fmt: skip
+
+    setting = "authorization_enable_query_profile_access_check"
+    on = val("root", f"ADMIN SHOW FRONTEND CONFIG LIKE '{setting}'").split("\t")[2]
+    marker = f"profile_marker_{secrets.token_hex(4)}"
+    # a query that reads a table (a constant SELECT has no profile)
+    val(
+        "root",
+        "SET enable_profile = true; "
+        f"SELECT count(*) FROM pennyperfect.dim_merchant WHERE merchant_name = '{marker}'",
+    )
+    seen_root = marker in val("root", "SHOW PROFILELIST")
+    ok, out = run(ME, "SHOW PROFILELIST")
+    check(on == "true" and seen_root and ok and marker not in out,
+          "query profiles: agent cannot see root's SQL (root still sees its own)",
+          f"check={on}")  # fmt: skip
+
+
 def main() -> int:
     p = argparse.ArgumentParser()
     p.add_argument("--quick", action="store_true", help="10 agents instead of all 300")
@@ -430,6 +477,8 @@ def main() -> int:
     test_staff()
     print("== 8. MCP gateway")
     test_gateway()
+    print("== 9. limits and query profiles")
+    test_limits()
     failed = [label for ok, label in results if not ok]
     print(f"\n{len(results) - len(failed)} passed, {len(failed)} failed")
     return 1 if failed else 0

@@ -26,7 +26,7 @@ account details. Nobody uses root for daily work.
 
 | Role | Can | Users |
 |---|---|---|
-| `pp_agent` | SELECT on the 3 agent views | `agent_0001` … `agent_0300` (max 10 connections, 30 s query timeout each) |
+| `pp_agent` | SELECT on the 3 agent views | `agent_0001` … `agent_0300` (resource group `rg_agents`; see Limits) |
 | `pp_finance` | the 3 finance views | `finance_demo` |
 | `pp_finance_admin` | + `sv_fin_merchant_bank` | `finance_admin_demo` |
 | `pp_loader` | INSERT on the fact and dimension tables; no SELECT | `pp_loader` (Routine Load and batch loads) |
@@ -79,6 +79,32 @@ we reported the rest privately to the vendor, so no details here until it is fix
   protects only together with the rule above: no SQL login for untrusted people. Finance and admin
   SQL users are trusted staff today; give them SQL access only after the fix.
 
+## Limits: what holds and what does not (card 1.4)
+Card 3.2 gave each agent user `max_user_connections = 10` and `session.query_timeout = 30`. Testing for
+the threat model showed these are **defaults, not limits**, in 4.1.8: any user can run
+`SET query_timeout = 3600`, raise its own `max_user_connections` (changing another user's needs
+GRANT, your own needs nothing), and choose any resource group by name with `SET resource_group`
+(the only check is that the group exists). The SQL blacklist does not check SET statements.
+
+What holds is a **ceiling on every resource group** (`sql/12_resource_groups.sql`), set by an admin:
+
+| Group | Who | One query at most | Together |
+|---|---|---|---|
+| `rg_agents` | role `pp_agent` | 30 CPU s, 400M rows, 2 GB | 30% memory, 100 queries |
+| `default_wg` | staff, loads, anyone who switches | 300 CPU s, 4 GB | |
+| `default_mv_wg` | MV refreshes | 600 CPU s, 4 GB | |
+
+Sized from the audit table: agents at most 5.5 CPU s and 102 MB, staff at most 36 CPU s and 378 MB.
+Tested: an agent that raises its timeout to 1 hour is stopped at 30 CPU s (6 s); an agent that also
+switches to `default_wg` is stopped at 300 CPU s (62 s). Reconciliation and the stream pass under the
+ceilings. **Still open:** a user with a SQL login can open more connections than intended, each
+capped per query. That is one more reason for the rule above: no SQL login for untrusted people.
+Product feedback: issue #19.
+
+**Query profiles:** with the default setting, `SHOW PROFILELIST` shows every user the SQL text of
+everyone's queries (an agent saw root's). `authorization_enable_query_profile_access_check = true`
+(`config/starrocks/fe.conf`) limits it to your own; tested both ways.
+
 ## Audit
 - FE audit log modules `slow_query,query,connection`, JSON format, on the named volume `fe-log`.
   Every login is logged, including failed ones (`state ERR`, "authentication failed").
@@ -118,7 +144,8 @@ clusters create the job as `pp_loader` from the start (`make stream-start`).
 | Unknown user, inactive agent | 0 rows |
 | Finance sees all 300 agents; loader can insert but not read | pass |
 | Gateway: nothing itself, any agent via EXECUTE AS, no second switch | pass |
-| `scripts/test_row_access.py` total | **104 passed, 0 failed** |
+| Limits (card 1.4): every group has a ceiling, runaway agent query stopped, profiles private | pass |
+| `scripts/test_row_access.py` total | **113 passed, 0 failed** (Dec 5; includes the 4 limit checks of card 1.4) |
 | `scripts/test_audit.py` (failed login, denied read, gateway, no password, volumes) | **8 passed, 0 failed** |
 | Container re-created: audit log, plugin, blacklist, stream job all still there | pass |
 
@@ -151,7 +178,7 @@ the MV and barely notice it.
 
 ## Files
 - `sql/08_security.sql` (views, roles, grants), `sql/09_audit.sql` (audit table), `sql/10_ops.sql`
-  (job history)
+  (job history), `sql/12_resource_groups.sql` (limits)
 - `scripts/create_users.py` (users, passwords into git-ignored `.secrets/db_users.env`, mode 600)
 - `scripts/sql_blacklist.sh`, `scripts/with_files_allowed.sh`, `scripts/audit_setup.sh`,
   `scripts/stream_handover.py`
