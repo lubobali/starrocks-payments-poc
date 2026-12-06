@@ -19,7 +19,7 @@ import sys
 import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 
@@ -408,7 +408,7 @@ class Executor:
         connect: Callable | None = None,
         host: str = "127.0.0.1",
         port: int = 9030,
-        today: Callable[[], date] = date.today,
+        today: Callable[[], date] = lambda: datetime.now(UTC).date(),
     ) -> None:
         self.tools = tools if tools is not None else load_tools()
         self._connect = connect or self._mysql_connect
@@ -442,6 +442,13 @@ class Executor:
         cn = None
         try:
             cn = self._connect()
+        except (mysql.connector.Error, RuntimeError, OSError) as e:
+            # No password file, no server: the model gets a plain error, never the reason.
+            print(
+                f"tools: {tool_name}: cannot open a session ({type(e).__name__})", file=sys.stderr
+            )
+            return {"error": SAFE_ERROR}
+        try:
             cur = cn.cursor()
             cur.execute(f"SET query_timeout = {QUERY_TIMEOUT_S}")
             # EXECUTE AS takes no placeholder; agent_user matched agent_[0-9]{4} above.

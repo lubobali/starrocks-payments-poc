@@ -365,3 +365,18 @@ def test_bad_input_never_opens_a_session():
 def test_caller_identity_must_be_an_agent(agent):
     with pytest.raises(ValueError):
         executor_with(FakeConn()).run(agent, "get_my_earnings", {"month": "2026-11"})
+
+
+def test_no_password_or_server_returns_safe_error():
+    def broken():
+        raise FileNotFoundError(".secrets/db_users.env")
+
+    res = Executor(tools=TOOLS, connect=broken).run(
+        "agent_0054", "get_my_earnings", {"month": "2026-11"}
+    )
+    assert res == {"error": tools.SAFE_ERROR}
+
+
+def test_month_status_uses_utc_by_default():
+    ex = Executor(tools=TOOLS, connect=lambda: None)
+    assert ex.today() == tools.datetime.now(tools.UTC).date()
