@@ -22,7 +22,7 @@ in the prompt, broad tools, and secrets in the same job. AI review finds real bu
 - **Least privilege:** `permissions: {}` at the top; the job gets `contents: read` and
   `pull-requests: write` only. Pass `github_token` so the action uses the job's token, not the
   Claude GitHub App (whose permission set includes writing code and workflows).
-- **Tools:** read files, `gh pr diff`, `gh pr comment` and the inline-comment tool (`gh pr view` was dropped in the build: it would hand the model the PR body). No general
+- **Tools:** read files (inside the checkout only), `gh pr diff` and the inline-comment tool. Dropped in the build: `gh pr view` (it would hand the model the PR body) and `gh pr comment` (its `--body-file` could post any file; the AI review of its own PR raised this). The summary comes back as structured data and a plain step posts it. No general
   shell, no installs, no running code, no web. Checkout with `persist-credentials: false`; no cache
   in the job; `--max-turns` and a 10-minute timeout.
 - **The prompt holds only the repo and PR number.** The checklist (money rules, SQL, secrets, the

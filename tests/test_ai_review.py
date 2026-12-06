@@ -123,12 +123,23 @@ def broken(old: str, new: str) -> list[str]:
         ),
         ("--max-turns 15", "--max-turns 99", "max-turns"),
         (
-            "Bash(gh pr comment:*),",
-            "Bash(gh pr comment:*),Bash,",
+            "Bash(gh pr diff:*),",
+            "Bash(gh pr diff:*),Bash,",
             "tool not allowed for the reviewer: Bash",
         ),
         ("WebFetch,WebSearch,", "", "WebFetch"),
         (",Bash(gh pr merge:*)", "", "gh pr merge"),
+        (",Bash(gh pr comment:*)", "", "gh pr comment"),
+        (
+            "Bash(gh pr diff:*),mcp__",
+            "Bash(gh pr diff:*),Bash(gh pr comment:*),mcp__",
+            "tool not allowed for the reviewer: Bash(gh pr comment:*)",
+        ),
+        (
+            '{"important_findings":{"type":"integer","minimum":0},"summary":{"type":"string","maxLength":4000}},"required":["important_findings","summary"]',
+            '{"important_findings":{"type":"integer"}},"required":["important_findings"]',
+            "summary",
+        ),
         (
             ', "permissions": {"blockReadsOutsideWorkingDirectories": true}',
             "",
@@ -136,8 +147,8 @@ def broken(old: str, new: str) -> list[str]:
         ),
         ("--model ${{ env.REVIEW_MODEL }}", "", "--model"),
         (
-            '{"important_findings":{"type":"integer","minimum":0}},"required":["important_findings"]',
-            '{"count":{"type":"integer"}},"required":["count"]',
+            '{"important_findings":{"type":"integer","minimum":0},"summary":{"type":"string","maxLength":4000}},"required":["important_findings","summary"]',
+            '{"summary":{"type":"string"}},"required":["summary"]',
             "important_findings",
         ),
     ],

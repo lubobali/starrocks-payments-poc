@@ -31,7 +31,6 @@ ALLOWED_TOOLS = {
     "Glob",
     "Grep",
     "Bash(gh pr diff:*)",
-    "Bash(gh pr comment:*)",
     "mcp__github_inline_comment__create_inline_comment",
 }
 MUST_DENY = {
@@ -42,6 +41,8 @@ MUST_DENY = {
     "Bash(git push:*)",
     "Bash(gh pr review:*)",
     "Bash(gh pr merge:*)",
+    "Bash(gh pr comment:*)",  # --body-file would post any file, e.g. the runner's environment
+    "Bash(gh api:*)",
 }
 RISKY_INPUTS = {
     "allowed_non_write_users",
@@ -95,9 +96,11 @@ def check_claude_step(step: dict) -> list[str]:
         errors.append("claude_args must load REVIEW.md with --append-system-prompt-file")
     if not flag_values(args, "--model"):
         errors.append("claude_args must set --model (the one chosen by the eval)")
-    if "important_findings" not in " ".join(flag_values(args, "--json-schema")):
+    schema = " ".join(flag_values(args, "--json-schema"))
+    if "important_findings" not in schema or '"summary"' not in schema:
         errors.append(
-            "claude_args must ask for important_findings (--json-schema); the tier step reads it"
+            "claude_args must ask for important_findings and summary (--json-schema); later "
+            "steps post the summary and raise the tier"
         )
     turns = flag_values(args, "--max-turns")
     if not turns or not turns[0].isdigit() or int(turns[0]) > 20:

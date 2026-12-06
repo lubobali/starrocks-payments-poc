@@ -120,14 +120,41 @@ jobs:
             REPO: ${{ github.repository }}
             PR NUMBER: ${{ github.event.pull_request.number }}
             Review this pull request by the review instructions in your system prompt.
-            Read the change with `gh pr diff`. Post inline comments, then one summary comment.
+            Read the change with `gh pr diff`. Post inline comments on the lines, then return
+            your summary and the number of Important findings as the structured result.
+          # No `gh pr comment` for Claude: its --body-file could post any file (found by the AI
+          # review of this PR). The summary comes back as data and the next step posts it.
           claude_args: >-
             --model ${{ env.REVIEW_MODEL }}
             --max-turns 15
             --append-system-prompt-file REVIEW.md
-            --allowedTools "Read,Glob,Grep,Bash(gh pr diff:*),Bash(gh pr comment:*),mcp__github_inline_comment__create_inline_comment"
-            --disallowedTools "Write,Edit,NotebookEdit,WebFetch,WebSearch,Bash(git push:*),Bash(gh pr review:*),Bash(gh pr merge:*)"
-            --json-schema '{"type":"object","properties":{"important_findings":{"type":"integer","minimum":0}},"required":["important_findings"]}'
+            --allowedTools "Read,Glob,Grep,Bash(gh pr diff:*),mcp__github_inline_comment__create_inline_comment"
+            --disallowedTools "Write,Edit,NotebookEdit,WebFetch,WebSearch,Bash(git push:*),Bash(gh pr comment:*),Bash(gh pr review:*),Bash(gh pr merge:*),Bash(gh api:*)"
+            --json-schema '{"type":"object","properties":{"important_findings":{"type":"integer","minimum":0},"summary":{"type":"string","maxLength":4000}},"required":["important_findings","summary"]}'
+
+      - name: Post the summary (one comment per PR, updated on each push)
+        if: steps.review.outputs.structured_output != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          OUTPUT: ${{ steps.review.outputs.structured_output }}
+        run: |
+          python3 - > summary.md <<'PY'
+          import json, os
+          d = json.loads(os.environ["OUTPUT"])
+          print("**AI review** (advice only; it approves and blocks nothing)\n")
+          print(str(d.get("summary", ""))[:4000])
+          print(f"\nImportant findings: {int(d.get('important_findings', 0))}")
+          print("<!-- pp-ai-review -->")
+          PY
+          id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
+            --jq '[.[] | select(.user.login == "github-actions[bot]" and (.body | contains("<!-- pp-ai-review -->")))][0].id // empty' | head -n 1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@summary.md >/dev/null
+          else
+            gh api "repos/$REPO/issues/$PR/comments" -F body=@summary.md >/dev/null
+          fi
 
       - name: Cost of this review
         if: always() && steps.review.outputs.execution_file != ''

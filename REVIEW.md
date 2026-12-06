@@ -43,5 +43,6 @@ Formatting, import order, line length and anything ruff, gitleaks, the card-numb
 zizmor, pip-audit or the threat-model guard already enforce in CI.
 
 ## Output
-Inline comments on the lines. Then one summary comment: the risk you see in one sentence, the
-Important findings, the nit count. Finally return the number of Important findings.
+Inline comments on the lines. Then return the structured result: `summary` (the risk you see in
+one sentence, the Important findings, the nit count) and `important_findings` (their number).
+The workflow posts the summary; you have no comment command.
