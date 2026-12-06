@@ -122,3 +122,28 @@ def test_query_queue_is_on_and_waits_less_than_the_tool_timeout():
     assert 0 < wait < cfg["budgets"]["tool_timeout_s"]
     queued = int(re.search(r"^SET GLOBAL query_queue_max_queued_queries = (\d+);", sql, re.M)[1])
     assert queued >= 300
+
+
+def test_a_tool_error_is_counted_as_an_error_not_as_an_answer():
+    """Reviewer finding: the stub's answer to an error passes the number check, so the chat calls
+    it answered. The stub records it, and run_full counts the question as tool_error."""
+    stub = lt.StubModel(model_seconds=0)
+    q = lt.QUESTIONS[0][0] + " #1"
+
+    async def go():
+        msgs = [{"role": "user", "content": q}]
+        await stub.messages.create(messages=msgs)
+        err = json.dumps({"error": "x"})
+        msgs += [{"role": "assistant", "content": []},
+                 {"role": "user", "content": [{"content": err}]}]  # fmt: skip
+        await stub.messages.create(messages=msgs)
+
+    asyncio.run(go())
+    assert q in stub.failed and len(stub.tool_errors) == 1 and stub.tool_times == []
+
+
+def test_samplers_count_only_inside_the_measured_window():
+    lt.WINDOW.clear()
+    lt.WINDOW.update(start=10.0, end=20.0)
+    assert lt.in_window([(5.0, 1.0), (10.0, 2.0), (15.0, 3.0), (25.0, 4.0)]) == [2.0, 3.0]
+    lt.WINDOW.clear()

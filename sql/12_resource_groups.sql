@@ -41,11 +41,12 @@ ALTER RESOURCE GROUP default_mv_wg WITH (
 );
 
 -- ---------- Query queue (card 5.1) ----------
--- Without a queue, query 101 of rg_agents is REJECTED ("Exceed concurrency limit"): 300 agents in
--- one second through the gateway lost 195 of 300 calls (Dec 6, 2026). With the queue on, a query
--- over the limit waits instead: 0 of 300 lost. Steady 300 agents at the budget maximum
--- (10 questions a minute each): queue off p95 5.0 s per tool call, queue on p95 1.9 s, 0 errors
--- both (docs/benchmark-300-agents.md). The queue lets fewer queries fight for the CPU at once.
+-- Without a queue, query 101 of rg_agents is REJECTED ("Exceed concurrency limit"): 300 agents
+-- in one second through the gateway (without the MCP server's cap) lost 195 of 300 calls
+-- (Dec 6, 2026). With the queue on, a query over the limit waits instead: 0 of 300 lost. Steady
+-- 300 agents at the budget maximum (10 questions a minute each), 0 errors both ways: queue off
+-- p95 5.0 s per tool call; queue on p95 0.17 / 0.72 / 1.88 s in three runs
+-- (docs/benchmark-300-agents.md). The queue lets fewer queries fight for the CPU at once.
 -- StarRocks 4.1 uses Query Queue v2 (FE config enable_query_queue_v2, on by default): slots per
 -- BE, and a group's concurrency_limit is then not enforced (StarRocks issue #79822); the queue is
 -- the ceiling. Open v2 issues to watch: #77483, #79440. Docs:
@@ -58,3 +59,8 @@ SET GLOBAL enable_group_level_query_queue = true;
 SET GLOBAL query_queue_pending_timeout_second = 8;
 -- Default 1024 waiting queries; 300 agents at once need 300.
 SET GLOBAL query_queue_max_queued_queries = 1024;
+-- Rollback, if the queue misbehaves (for example the open v2 issues above), run as root:
+--   SET GLOBAL enable_query_queue_select = false;
+--   SET GLOBAL enable_group_level_query_queue = false;
+-- Then rg_agents rejects query 101 again (concurrency_limit 100): agents get errors at 300 at once,
+-- but nothing waits. Remove the SET lines above too, or the next run of this file turns it back on.

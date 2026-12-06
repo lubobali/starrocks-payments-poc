@@ -238,7 +238,7 @@ is 0 silent successes, and a test forces a new run when the prompt, tools or cod
 Card 5.1 ([docs/benchmark-300-agents.md](docs/benchmark-300-agents.md)), single laptop, scaled data:
 all 300 agents at their budget maximum through the real secured path, with live data streaming in:
 0 errors, p95 per tool call under 1 s in 2 of 3 runs (0.17, 0.72, 1.88 s), finance's report
-unaffected. Fixed by the query queue (`sql/12_resource_groups.sql`), one pipeline thread per tool
+kept working (p95 0.09-0.67 s, alone 0.18 s). Fixed by the query queue (`sql/12_resource_groups.sql`), one pipeline thread per tool
 query and a tool-call limit per server. Agents writing their own SQL (the vendor pitch) broke the
 shared database on this laptop: the measured reason for fixed tools. `make load-test`, no tokens.
 

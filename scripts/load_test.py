@@ -164,6 +164,8 @@ class StubModel:
 
     model_seconds: float = MODEL_SECONDS
     tool_times: list = field(default_factory=list)  # (asked at, seconds until the result)
+    tool_errors: list = field(default_factory=list)  # same, for results that are an error
+    failed: set = field(default_factory=set)  # questions that got an error from a tool
     _asked: dict = field(default_factory=dict)
 
     def __post_init__(self):
@@ -188,7 +190,12 @@ class StubModel:
         key = (question, len(results))
         if results and (key[0], len(results) - 1) in self._asked:
             asked = self._asked.pop((key[0], len(results) - 1))
-            self.tool_times.append((asked, time.monotonic() - asked))
+            if "error" in results[-1]:
+                self.tool_errors.append((asked, time.monotonic() - asked))
+            else:
+                self.tool_times.append((asked, time.monotonic() - asked))
+        if results and "error" in results[-1]:
+            self.failed.add(question)
         await asyncio.sleep(self.model_seconds)
         plan = dict(QUESTIONS)[question.split(" #")[0]]
         if len(results) < len(plan):
@@ -201,6 +208,14 @@ class StubModel:
 
 
 # ---------- live parts ----------
+
+# The measured window (time.monotonic), set by the layer that runs: samplers count only inside it.
+WINDOW: dict[str, float] = {}
+
+
+def in_window(samples: list[tuple[float, float]]) -> list[float]:
+    start, end = WINDOW.get("start", 0.0), WINDOW.get("end", float("inf"))
+    return [v for t, v in samples if start <= t <= end]
 
 
 class CpuSampler(threading.Thread):
@@ -219,7 +234,7 @@ class CpuSampler(threading.Thread):
                 capture_output=True, text=True,
             ).stdout.strip().rstrip("%")  # fmt: skip
             try:
-                self.samples.append(float(out))
+                self.samples.append((time.monotonic(), float(out)))
             except ValueError:
                 pass
             self.stop.wait(5)
@@ -235,7 +250,7 @@ def secrets() -> dict[str, str]:
 
 
 class FinanceSampler(threading.Thread):
-    """Times finance's residual report every `every` seconds while the agents run."""
+    """Times finance's residual report, waiting `every` seconds after each one."""
 
     def __init__(self, every: float):
         super().__init__(daemon=True)
@@ -245,19 +260,28 @@ class FinanceSampler(threading.Thread):
     def run(self):
         import mysql.connector
 
-        cn = mysql.connector.connect(
-            host="127.0.0.1", port=9030, user="finance_demo", password=secrets()["finance_demo"],
-            autocommit=True, use_pure=True,
-        )  # fmt: skip
-        cur = cn.cursor()
+        def connect():
+            return mysql.connector.connect(
+                host="127.0.0.1", port=9030, user="finance_demo",
+                password=secrets()["finance_demo"], autocommit=True, use_pure=True,
+            )  # fmt: skip
+
+        cn = connect()
         while not self.stop.is_set():
             s = time.monotonic()
             try:
+                cur = cn.cursor()
                 cur.execute(FINANCE_REPORT)
                 cur.fetchall()
-                self.times.append(time.monotonic() - s)
+                self.times.append((s, time.monotonic() - s))
             except mysql.connector.Error as e:
-                self.errors[str(e.errno)] = self.errors.get(str(e.errno), 0) + 1
+                if WINDOW.get("start", 0.0) <= s <= WINDOW.get("end", float("inf")):
+                    self.errors[str(e.errno)] = self.errors.get(str(e.errno), 0) + 1
+                try:
+                    cn.close()
+                    cn = connect()
+                except mysql.connector.Error:
+                    pass
             self.stop.wait(self.every)
         cn.close()
 
@@ -276,25 +300,32 @@ async def run_full(plan, warmup: float, model_seconds: float) -> dict:
         chat = Chat(mcp, stub, KafkaEventLog(), channel="load", cfg=cfg)
         await chat.start()
         t0 = time.monotonic()
+        WINDOW["start"] = t0 + warmup
 
         async def one(offset, agent, i):
             await asyncio.sleep(max(0.0, t0 + offset - time.monotonic()))
-            q = QUESTIONS[i % len(QUESTIONS)][0]
-            a = await chat.ask(agent, f"{q} #{i}")
-            counted = offset >= warmup
-            outcomes[a.outcome] = outcomes.get(a.outcome, 0) + 1
-            if not counted:
+            q = f"{QUESTIONS[i % len(QUESTIONS)][0]} #{i}"
+            a = await chat.ask(agent, q)
+            # A tool error reaches the stub as a result, and its answer passes the number check:
+            # count it as an error here, not as answered.
+            outcome = "tool_error" if a.outcome == "answered" and q in stub.failed else a.outcome
+            outcomes[outcome] = outcomes.get(outcome, 0) + 1
+            if offset < warmup:
                 return
-            if a.outcome == "answered":
+            if outcome == "answered":
                 q_times.append(a.seconds)
             else:
-                errors[a.outcome] = errors.get(a.outcome, 0) + 1
+                errors[outcome] = errors.get(outcome, 0) + 1
 
         await asyncio.gather(*(one(o, a, i) for i, (o, a) in enumerate(plan)))
-        wall = time.monotonic() - t0 - warmup
+        WINDOW["end"] = time.monotonic()
+        wall = WINDOW["end"] - WINDOW["start"]
     tool = [took for asked, took in stub.tool_times if asked >= t0 + warmup]
+    tool_err = sum(1 for asked, _ in stub.tool_errors if asked >= t0 + warmup)
     return {
-        "tool_round_trip": summarize(tool, {}, wall),
+        # Calls the chat gave up on (15 s tool timeout) never return: they are counted in
+        # question errors, not here.
+        "tool_round_trip": summarize(tool, {"error": tool_err} if tool_err else {}, wall),
         "question": summarize(q_times, errors, wall),
         "chat_outcomes": outcomes,
     }
@@ -310,6 +341,7 @@ def run_db(plan, warmup: float, threads: int) -> dict:
     times, errors = [], {}
     lock = threading.Lock()
     t0 = time.monotonic()
+    WINDOW["start"] = t0 + warmup
 
     def one(item):
         i, (offset, agent) = item
@@ -327,19 +359,22 @@ def run_db(plan, warmup: float, threads: int) -> dict:
 
     with cf.ThreadPoolExecutor(threads) as pool:
         list(pool.map(one, enumerate(plan)))
-    return {"tool_sql": summarize(times, errors, time.monotonic() - t0 - warmup)}
+    WINDOW["end"] = time.monotonic()
+    return {"tool_sql": summarize(times, errors, WINDOW["end"] - WINDOW["start"])}
 
 
-def run_sql(agents: list[str], seconds: float, per_minute: float, stop: threading.Event) -> dict:
-    """Agent-written SQL: each agent its own login and session, ad-hoc queries at `per_minute`."""
+def run_sql(agents: list[str], seconds: float, per_minute: float, warmup: float = 0.0) -> dict:
+    """Agent-written SQL: each agent its own login and session, ad-hoc queries at `per_minute`,
+    for `seconds`; queries started in the first `warmup` seconds are not counted."""
     import mysql.connector
 
     pw = secrets()
     times, errors = [], {}
     lock = threading.Lock()
-    rng = random.Random(11)  # noqa: S311 - load timing, not security
+    t0 = time.monotonic()
 
     def agent_loop(agent):
+        rng = random.Random(agent)  # noqa: S311 - load timing, not security; repeatable per agent
         try:
             cn = mysql.connector.connect(
                 host="127.0.0.1", port=9030, user=agent, password=pw[agent], autocommit=True,
@@ -350,33 +385,83 @@ def run_sql(agents: list[str], seconds: float, per_minute: float, stop: threadin
                 errors[f"login {e.errno}"] = errors.get(f"login {e.errno}", 0) + 1
             return
         cur = cn.cursor()
-        cur.execute("SET query_timeout = 15")
+        try:
+            cur.execute("SET query_timeout = 15")
+        except mysql.connector.Error as e:
+            with lock:
+                errors[f"session {e.errno}"] = errors.get(f"session {e.errno}", 0) + 1
+            cn.close()
+            return
         gap = 60.0 / per_minute
-        next_t = time.monotonic() + rng.uniform(0, gap)
-        end = time.monotonic() + seconds
-        while time.monotonic() < end and not stop.is_set():
+        next_t = t0 + rng.uniform(0, gap)
+        end = t0 + seconds
+        while time.monotonic() < end:
             time.sleep(max(0.0, next_t - time.monotonic()))
             q = rng.choice(AD_HOC).format(m=rng.choice(MONTHS), n=rng.choice([3, 5, 10, 50]))
             s = time.monotonic()
+            counted = s >= t0 + warmup
             try:
                 cur.execute(q)
                 cur.fetchall()
-                with lock:
-                    times.append(time.monotonic() - s)
+                if counted:
+                    with lock:
+                        times.append(time.monotonic() - s)
             except mysql.connector.Error as e:
                 key = re.sub(r"\d+", "#", str(e.msg))[:60]
-                with lock:
-                    errors[key] = errors.get(key, 0) + 1
+                if counted:
+                    with lock:
+                        errors[key] = errors.get(key, 0) + 1
             next_t += gap
         cn.close()
 
     ts = [threading.Thread(target=agent_loop, args=(a,), daemon=True) for a in agents]
-    t0 = time.monotonic()
     for t in ts:
         t.start()
     for t in ts:
         t.join()
-    return {"agent_written_sql": summarize(times, errors, time.monotonic() - t0)}
+    return {
+        "agent_written_sql": summarize(times, errors, max(1.0, seconds - warmup)),
+        "agent_written_sql_note": "pitch scenario, not our design (ADR 0003: fixed tools only)",
+    }
+
+
+def cluster_settings() -> dict:
+    """The settings being measured, read from the cluster at the start of the run (a label typed
+    by hand once said "queue on" while it was off)."""
+    from mcp_server.agent import settings
+    from mcp_server.tools import PIPELINE_DOP
+
+    def sql(q: str) -> dict:
+        out = subprocess.run(  # noqa: S603 - fixed query, our own script
+            [str(ROOT / "scripts" / "sr_sql.sh"), "-B", "-N", "-e", q],
+            capture_output=True, text=True, timeout=30,
+        ).stdout  # fmt: skip
+        return dict(line.split("\t")[0:2] for line in out.splitlines() if "\t" in line)
+
+    v = sql("SHOW GLOBAL VARIABLES LIKE '%query_queue%'")
+    fe = {}
+    for line in subprocess.run(  # noqa: S603
+        [str(ROOT / "scripts" / "sr_sql.sh"), "-B", "-N", "-e",
+         "ADMIN SHOW FRONTEND CONFIG LIKE '%query_queue_v2%'"],
+        capture_output=True, text=True, timeout=30,
+    ).stdout.splitlines():  # fmt: skip
+        parts = line.split("\t")
+        if len(parts) > 2:
+            fe[parts[0]] = parts[2]
+    rg = subprocess.run(  # noqa: S603
+        [str(ROOT / "scripts" / "sr_sql.sh"), "-B", "-e", "SHOW RESOURCE GROUP rg_agents\\G"],
+        capture_output=True, text=True, timeout=30,
+    ).stdout  # fmt: skip
+    return {
+        "enable_query_queue_select": v.get("enable_query_queue_select"),
+        "enable_group_level_query_queue": v.get("enable_group_level_query_queue"),
+        "query_queue_pending_timeout_second": v.get("query_queue_pending_timeout_second"),
+        "enable_query_queue_v2": fe.get("enable_query_queue_v2"),
+        "query_queue_v2_concurrency_level": fe.get("query_queue_v2_concurrency_level"),
+        "rg_agents_classifier_on": "role=pp_agent" in rg,
+        "pipeline_dop_tool_queries": PIPELINE_DOP,
+        "max_parallel_tool_calls": settings()["capacity"]["max_parallel_tool_calls"],
+    }
 
 
 def main() -> int:
@@ -405,19 +490,20 @@ def main() -> int:
     extra = f", +{a.sql_agents} agents writing SQL" if a.sql_agents else ""
     print(f"layer {a.layer}, {a.shape}, {len(agents)} agents, {len(plan)} questions{extra}")
 
+    run_settings = cluster_settings()
+    print(f"settings: {json.dumps(run_settings)}")
     cpu = CpuSampler()
     cpu.start()
     fin = FinanceSampler(a.finance_every) if a.finance_every else None
     if fin:
         fin.start()
-    stop = threading.Event()
     sql_res: dict = {}
     sql_thread = None
     if a.sql_agents or a.layer == "sql":
         n = a.sql_agents or a.agents
-        dur = max(seconds, 60) - (warmup if a.layer != "sql" else 0)
+        dur = max(seconds, 60)  # the whole run; the warm-up is not counted
         sql_thread = threading.Thread(
-            target=lambda: sql_res.update(run_sql(AGENTS[-n:], dur, a.sql_per_minute, stop)),
+            target=lambda: sql_res.update(run_sql(AGENTS[-n:], dur, a.sql_per_minute, warmup)),
             daemon=True,
         )
         sql_thread.start()
@@ -427,24 +513,29 @@ def main() -> int:
     elif a.layer == "db":
         res = run_db(plan, warmup, a.threads)
     elif a.layer == "finance":
+        WINDOW["start"] = time.monotonic()
         time.sleep(a.minutes * 60)
+        WINDOW["end"] = time.monotonic()
         res = {}
     else:
+        WINDOW["start"] = time.monotonic() + warmup
         res = {}
     if sql_thread:
         sql_thread.join()
+        WINDOW.setdefault("end", time.monotonic())
         res.update(sql_res)
     cpu.stop.set()
     if fin:
         fin.stop.set()
         fin.join()
-        res["finance_report"] = summarize(fin.times, fin.errors, 0)
+        res["finance_report"] = summarize(in_window(fin.times), fin.errors, 0)
+    cpu_pct = in_window(cpu.samples)
     res.update(
         layer=a.layer, shape=a.shape, agents=len(agents), per_minute=per_minute,
-        minutes=a.minutes if a.shape == "steady" else 0, label=a.label,
+        minutes=a.minutes if a.shape == "steady" else 0, label=a.label, settings=run_settings,
         started=t_start.isoformat(timespec="seconds"),
-        starrocks_cpu_pct={"median": _r(statistics.median(cpu.samples)) if cpu.samples else None,
-                           "max": _r(max(cpu.samples)) if cpu.samples else None},
+        starrocks_cpu_pct={"median": _r(statistics.median(cpu_pct)) if cpu_pct else None,
+                           "max": _r(max(cpu_pct)) if cpu_pct else None},
         hardware="single laptop: Apple M1 Pro, 10 cores, 16 GB (Docker 8 GB); 1 FE + 1 BE",
         data="scaled data: 294M transactions, 5,000 merchants, 300 agents",
     )  # fmt: skip

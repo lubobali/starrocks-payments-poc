@@ -126,9 +126,11 @@ capped per query. That is one more reason for the rule above: no SQL login for u
 Product feedback: issue #19.
 
 **300 agents at once (card 5.1).** Without a query queue, query 101 of `rg_agents` was rejected:
-300 agents in one second lost 195 of 300 calls. The select and group-level query queues are now
+300 agents in one second, straight to StarRocks, lost 195 of 300 calls. The select and group-level query queues are now
 on (`sql/12_resource_groups.sql`): over the limit a query waits up to 8 s, under the 15 s tool
-timeout, and then fails with a clear error. In StarRocks 4.1 (Query Queue v2) the group's
+timeout, and then fails with a clear error. The queue is for every SELECT, not only agents: finance,
+reconcile and staff queries also wait for a slot when the cluster is full (StarRocks v2 shares
+the slots across groups, strategy SWRR). Loads and MV refreshes do not queue. In StarRocks 4.1 (Query Queue v2) the group's
 `concurrency_limit` is not counted while the queue is on; the queue's slots are the ceiling.
 Numbers: `docs/benchmark-300-agents.md`. The MCP server also runs at most
 `capacity.max_parallel_tool_calls` (64) tool calls at once per process (`mcp_server/agent.yaml`).
