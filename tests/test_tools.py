@@ -324,8 +324,12 @@ def test_session_runs_as_the_agent_then_closes():
     conn = FakeConn(columns=cols, rows=[(661, 5, 100, -1, -2, 50, 20)])
     res = executor_with(conn).run("agent_0054", "get_my_earnings", {"month": "2026-11"})
     sqls = [s for s, _, _ in conn.log]
-    assert sqls[1] == "EXECUTE AS agent_0054 WITH NO REVERT"
-    assert sqls[2] == "SELECT current_user()"
+    assert sqls[:4] == [
+        "SET query_timeout = 10",
+        "SET pipeline_dop = 1",  # card 5.1: one thread per small tool query
+        "EXECUTE AS agent_0054 WITH NO REVERT",
+        "SELECT current_user()",
+    ]
     prepared = [entry for entry in conn.log if entry[2]]
     assert len(prepared) == 1 and prepared[0][1] == (date(2026, 11, 1),)
     assert conn.closed

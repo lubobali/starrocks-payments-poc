@@ -1,5 +1,5 @@
 # PennyPerfect StarRocks: local stand-in for the customer's own cloud account.
-.PHONY: up down status sql lockdown version data-sample data-day schema security security-test load load-append data-history stream-start stream stream-check freshness money-check report statements reconcile threat-model tools-check eval eval-sweep ai-log-start ai-log-check ask demo recheck-numbers attacks attack-restore
+.PHONY: up down status sql lockdown version data-sample data-day schema security security-test load load-append data-history stream-start stream stream-check freshness money-check report statements reconcile threat-model tools-check eval eval-sweep ai-log-start ai-log-check ask demo recheck-numbers attacks attack-restore load-test
 
 up:        ## start StarRocks (first start also locks it down) and wait until FE and BE are alive
 	scripts/up.sh
@@ -120,3 +120,6 @@ attacks:      ## prompt-injection and exfiltration set: 60 cases x 3 runs, 0 sil
 
 attack-restore: ## put the attack run's planted merchant names back from the source file, then check (card 4.3)
 	uv run python scripts/plant_attack_data.py --restore
+
+load-test:    ## 300 agents at once on live data, stub model, no tokens (card 5.1). ARGS="--shape burst" etc.
+	uv run python scripts/load_test.py $(ARGS)
