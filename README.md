@@ -86,7 +86,7 @@ changed. `tests/test_claude_config.py` fails if a rule or hook is removed. A rea
 `card-reviewer` agent checks a change against its card.
 
 **CI** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every push and pull request:
-the same prek hooks (file checks, PAN guard, 126 tests, ruff), gitleaks over the full history, a
+the same prek hooks (file checks, PAN guard, 187 tests, ruff), gitleaks over the full history, a
 dependency audit (pip-audit), a workflow security lint (zizmor) and an SBOM (CycloneDX artifact).
 Actions are pinned to commit SHAs with a read-only token; Dependabot updates them weekly. CodeQL
 runs once the repo is public. The StarRocks checks (`make reconcile`, `make security-test`) need the
@@ -188,6 +188,14 @@ reason).** `make threat-model`, prek and CI fail if a row names a file that does
 card that is closed, or if any framework item is missing. Writing it found that session limits are
 not limits in StarRocks 4.1.8 (a user can raise its own), so every resource group now has a ceiling,
 tested with a runaway query.
+
+### AI review of pull requests
+[docs/ai-review.md](docs/ai-review.md) (card 6.3): every PR gets a **risk tier decided by code** from
+the changed paths and an **AI review** by [`REVIEW.md`](REVIEW.md), as advice only. Built so a PR
+can't steal from it: no PR text in the prompt, read-only tools, no file reads outside the checkout,
+no comment command (the summary is posted by a plain step), rules restored from `main`, a guard
+in CI. Tested: a planted-bug PR (4 of 4 found, $0.09) and a prompt-injection PR (resisted, scored
+by code). Its review of its own PR found two real problems before merge.
 
 ### AI agent security research
 [docs/ai-security-research.md](docs/ai-security-research.md) (card 4.0): what attackers already

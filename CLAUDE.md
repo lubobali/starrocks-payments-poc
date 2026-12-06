@@ -4,7 +4,7 @@ Fictional payments customer on StarRocks 4.1.8, handled as if the data were real
 Read `README.md` and the open card first; the board is the plan.
 
 ## Commands
-- Unit tests (no cluster): `uv run pytest -q` → `126 passed` (count grows; zero failures)
+- Unit tests (no cluster): `uv run pytest -q` → `187 passed` (count grows; zero failures)
 - One file: `uv run pytest -q tests/test_money.py`
 - Lint and format: `uv run ruff check .` → `All checks passed!`; `uv run ruff format --check .`
 - Every commit hook (gitleaks, PAN guard, threat model, tests, ruff): `prek run --all-files` → all `Passed`
@@ -32,7 +32,8 @@ not the test. A Stop hook re-runs the fast checks when code changed.
 ## Card workflow
 Research (current code, official StarRocks docs, primary sources with dates) → expand the card
 (What we found, Decision, Acceptance criteria, Steps) → owner says yes → build with tests →
-commit → push → CI green → tick boxes, close, move to Done. The owner merges; Claude never does.
+commit → push → CI green → tick boxes, close, move to Done. One branch and PR per card
+(`card/<n>-<name>`); Claude merges it after the owner says yes. Commit before switching branches.
 
 ## Mistakes already made twice
 - Don't claim a number or test count the output doesn't show; quote the run.
