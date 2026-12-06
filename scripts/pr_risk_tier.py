@@ -58,7 +58,8 @@ HIGH = {
     ],
     "database server and container config": ["config/starrocks/*", "compose.yaml"],
     "dependencies": ["pyproject.toml", "uv.lock"],
-    "the AI agent's tools": ["mcp_server/*"],
+    # The eval and its graders pick the model and prove the tools: a change could fake a 100%.
+    "the AI agent's tools, prompt and eval": ["mcp_server/*", "evals/*", "scripts/tools_check.py"],
     "threat model and data classification": [
         "docs/threat-model.md",
         "docs/data-classification.md",

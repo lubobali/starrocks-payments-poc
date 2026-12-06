@@ -4,9 +4,12 @@ version = "0.1.0"
 description = "PennyPerfect Payments onboarding onto StarRocks: fictional data, money rules, secure AI agent"
 requires-python = ">=3.12, <3.15"
 dependencies = [
+    "anthropic>=2.17.0",  # the AI agent and its eval (card 4.1)
     "confluent-kafka>=2.16.2",
+    "mysql-connector-python>=26.10.0",  # server-side prepared statements for the AI tools (card 4.1)
     "numpy>=2.5.5",
     "pyarrow>=26.0.1",
+    "pyyaml>=6.0.4",  # mcp_server/tools.yaml
 ]
 
 [tool.uv]

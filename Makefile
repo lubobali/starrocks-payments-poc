@@ -1,5 +1,5 @@
 # PennyPerfect StarRocks: local stand-in for the customer's own cloud account.
-.PHONY: up down status sql lockdown version data-sample data-day schema security security-test load load-append data-history stream-start stream stream-check freshness money-check report statements reconcile threat-model
+.PHONY: up down status sql lockdown version data-sample data-day schema security security-test load load-append data-history stream-start stream stream-check freshness money-check report statements reconcile threat-model tools-check eval eval-sweep
 
 up:        ## start StarRocks (first start also locks it down) and wait until FE and BE are alive
 	scripts/up.sh
@@ -90,3 +90,12 @@ reconcile:    ## money to the cent: MVs fresh, DuckDB = Python = StarRocks, stat
 
 report:       ## the 12-month residual report (success criterion 1)
 	scripts/sr_sql.sh < sql/reports/residual_12m_by_processor.sql
+
+tools-check:  ## AI tools = Python truth to the cent (10 agents x 12 months), own rows only, denials, audit (card 4.1)
+	uv run python scripts/tools_check.py
+
+eval:         ## the AI agent's eval with the chosen model: 32 questions x 3 runs, pass^3 must be 100% (API key in .env)
+	uv run python -m evals.run_eval
+
+eval-sweep:   ## pick the model: Haiku 5.5 at low, medium, high effort, max $1 (card 4.1)
+	uv run python -m evals.run_eval --sweep
