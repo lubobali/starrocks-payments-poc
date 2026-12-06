@@ -24,7 +24,8 @@ MONEY = re.compile(
     re.I,
 )
 PERCENT = re.compile(r"(\d+(?:\.\d+)?)\s?%")
-COUNT = re.compile(r"(?<![\d.$])(\d{1,3}(?:,\d{3})+|\d+)(?![\d.%]|,\d)")
+# A full stop after a number ends the sentence; only ".5" makes it a decimal.
+COUNT = re.compile(r"(?<![\d.$])(\d{1,3}(?:,\d{3})+|\d+)(?!\d|\.\d|%|,\d)")
 
 
 @dataclass(frozen=True)

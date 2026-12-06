@@ -211,7 +211,8 @@ ADRs [0003](docs/adr/0003-ai-agent-design.md) (the AI agent), [0004](docs/adr/00
 own views, run through the gateway as that agent with bound parameters. The AI picks a tool and
 quotes its numbers; it never computes or writes SQL. `make tools-check` proves every tool equal to
 the Python money rules to the cent (480 calls); `make eval` runs 32 questions 3 times each, graded by
-code, and the bar is all 3 runs right on every question (pass^3 = 100%).
+code, and the bar is all 3 runs right on every question (pass^3 = 100%). Chosen by the sweep: Sonnet 5.5 at low
+effort, 100% on two full runs ($0.0025 a question); Haiku 5.5 reached 99-100% but not stably.
 
 ## Run StarRocks locally
 StarRocks **4.1.8** (`starrocks/allin1-ubuntu:4.1.8`, pinned by digest in `compose.yaml`), one FE and one BE

@@ -63,6 +63,9 @@ def test_money_and_count_extraction():
     assert money_values("about $1.2M") == [None]
     assert money_values("$424 thousand") == [None]
     assert count_values("5,453,042 transactions in 2026, top 3") == {5453042, 2026, 3}
+    # end of a sentence (found by the first sweep: "...you had 42,376." was missed)
+    assert count_values("In July you had 42,376.") == {42376}
+    assert count_values("It was 7. Then 3.5% and 1.25") == {7}
 
 
 def test_correct_answer():
