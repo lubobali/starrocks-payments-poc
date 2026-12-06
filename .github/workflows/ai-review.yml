@@ -24,7 +24,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  REVIEW_MODEL: claude-sonnet-5-5 # chosen in card 6.3 from the planted-bug eval (docs/ai-review.md)
+  REVIEW_MODEL: claude-opus-5-5 # chosen in card 6.3 from the planted-bug eval (docs/ai-review.md)
 
 jobs:
   risk-tier:
