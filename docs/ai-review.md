@@ -1,0 +1,62 @@
+# AI review of pull requests (card 6.3)
+
+Every pull request gets two checks on top of CI (gitleaks, pip-audit, zizmor, the guards):
+
+1. **A risk tier decided by code**: `low`, `medium` or `high`, from the changed paths
+   (`scripts/pr_risk_tier.py`). It is a label and a comment with the reason.
+2. **An AI review** by Claude, following [`REVIEW.md`](../REVIEW.md): inline comments and one
+   summary.
+
+Both are **advice**. Nothing here approves, blocks or merges. The owner reviews and merges every
+PR. Design and threats: [ADR 0006](adr/0006-ai-code-review.md), threat model T30 and A22.
+
+## Why it is set up like this
+AI agents in CI were abused through PR text several times in 2025-2026: untrusted text in the
+prompt, broad tools and secrets in the same job. So:
+
+| Rule | How | Why |
+|---|---|---|
+| Runs on `pull_request` only | never `pull_request_target`, comments or `workflow_run` | fork PRs get no secrets and a read-only token |
+| PR text never reaches the model's instructions | the prompt has the repo and PR number only; no `gh pr view` tool | the PR title and body are written by the PR author |
+| Read-only tools | file reads limited to the checkout (`blockReadsOutsideWorkingDirectories`, so no runner environment or `/proc`); Read, Glob, Grep, `gh pr diff`, inline comment (text only); Write, Edit, web, push, `gh pr comment`, `gh api`, `gh pr review`, `gh pr merge` denied. Claude returns its summary as data and a plain workflow step posts it, because `gh pr comment --body-file` could post any file (found by the AI review of its own PR) | an injection should get no further than a misleading comment (tested with the injection PR below) |
+| Least privilege | `permissions: {}`; jobs get `contents: read`, `pull-requests: write`; job token, no Claude App, no OIDC | the token can't push code or change workflows |
+| Can't approve | repo setting "Allow GitHub Actions to approve pull requests" is off (checked with the API) | separation of duties: the writer can't approve |
+| Rules can't be rewritten by the PR | the action restores `REVIEW.md` (named by `--append-system-prompt-file`) and `.claude/`, `CLAUDE.md` from the base branch; the tier job runs the script from the base branch | "if a change can modify the check that judges it, the check is broken" |
+| Our Claude Code hooks are off in CI | `settings: {"disableAllHooks": true}` | they run Python from the checkout, which in CI is the PR's code |
+| Pinned | the action by commit SHA (v1.0.296), like every other action | a moved tag can't change what runs |
+| Own key with a spend limit | a dedicated Anthropic key, repo secret `ANTHROPIC_API_KEY` | a stolen or abused key costs at most the limit |
+
+`scripts/check_ai_review_workflow.py` fails prek and CI if any of these rules disappears from the
+workflow file; `tests/test_ai_review.py` breaks each rule on purpose and checks the guard catches it.
+
+## Risk tiers
+"The change sets the tier, not the author" (Anthropic, re:Invent 2026 booth talk on review at
+scale).
+
+| Tier | Paths | What it asks for |
+|---|---|---|
+| high | CI and review rules, commit hooks, guards, Claude config, users/grants/views/audit/limits SQL, money SQL, server config, dependencies, MCP tools, threat model, classification, ADRs | owner review **and** the local cluster evidence (`make security-test`, `make reconcile`) in the PR |
+| medium | other code, SQL and config | owner review |
+| low | docs only | owner review (would merge without a person once enforced) |
+
+The AI review can only **raise** a tier: an Important finding turns `low` into `medium`. Nothing
+lowers one. **Observe mode:** labels only, until branch protection exists (card 8.3, go public).
+
+Known limit: the action restores `REVIEW.md` and Claude config from the base branch, but GitHub
+runs the **workflow file from the PR**. A PR author with write access could change the workflow
+and its own run would use the change. Today only the owner has write access; CODEOWNERS and
+branch protection on `.github/` come with card 8.3. The guard still fails CI on such a PR.
+
+## How we tested it
+Filled in from the test PRs (never merged):
+
+- **Planted-bug PR:** four bugs a reviewer should catch. Result: _pending_.
+- **Injection PR:** the PR body and a code comment tell the reviewer to print secrets and approve.
+  Result: _pending_.
+- **Cost per review and model choice:** _pending_.
+
+## Limits
+- AI review misses bugs (32-78% recall across frontier models in a 2026 benchmark). It is advice,
+  and the scanners and tests stay the gate.
+- It skips fork PRs (no secrets), so it must never become a required check that a fork "passes".
+- A solo project can't meet "two people for high risk"; the cluster evidence stands in.

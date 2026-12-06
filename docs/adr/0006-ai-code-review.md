@@ -1,6 +1,6 @@
 # ADR 0006: AI security review of pull requests, set up so a PR cannot steal from it
 
-- **Status:** accepted
+- **Status:** accepted, built in 6.3 ([docs/ai-review.md](../ai-review.md))
 - **Date:** 2026-12-05
 - **Cards:** 4.0 (research), builds in 6.3; repo settings in 8.3
 - **Evidence:** [ai-security-research.md](../ai-security-research.md) Q1, Q5
@@ -22,13 +22,18 @@ in the prompt, broad tools, and secrets in the same job. AI review finds real bu
 - **Least privilege:** `permissions: {}` at the top; the job gets `contents: read` and
   `pull-requests: write` only. Pass `github_token` so the action uses the job's token, not the
   Claude GitHub App (whose permission set includes writing code and workflows).
-- **Tools:** read files, `gh pr diff` and `gh pr view`, and the inline-comment tool. No general
+- **Tools:** read files (inside the checkout only), `gh pr diff` and the inline-comment tool. Dropped in the build: `gh pr view` (it would hand the model the PR body) and `gh pr comment` (its `--body-file` could post any file; the AI review of its own PR raised this). The summary comes back as structured data and a plain step posts it. No general
   shell, no installs, no running code, no web. Checkout with `persist-credentials: false`; no cache
   in the job; `--max-turns` and a 10-minute timeout.
 - **The prompt holds only the repo and PR number.** The checklist (money rules, SQL, secrets, the
   table-function gap, card data) lives in a file on the base branch, which the action restores.
 - **Advisory only:** it comments; it never approves, merges or blocks. It is not a required check.
 - **Key:** its own Anthropic API key with a monthly spend limit, as a repo secret.
+- **Our own Claude Code hooks are off in the review job** (`disableAllHooks`): the action restores
+  `.claude/` from the base branch, but our hooks run Python from the checkout, which in CI is the
+  PR's code (found while building 6.3; the action's source warns about this).
+- **Risk tier by code** (`scripts/pr_risk_tier.py`, run from the base branch, no key); the AI can
+  only raise it. Observe mode until card 8.3.
 - **AI config files are code:** CODEOWNERS on `.github/workflows/`, `.claude/`, `CLAUDE.md` and
   `.mcp.json` (a 2026 attack used `.claude/settings.json` to run a backdoor).
 
