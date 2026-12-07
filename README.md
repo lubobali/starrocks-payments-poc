@@ -87,7 +87,7 @@ prices with sources, and what is left out: [cost estimate](docs/cost-estimate.md
   AI gateway in front of the model provider.
 
 ## Security
-- **Threat model:** 75 threats (40 security, 9 privacy, 26 AI); each names the file, card or reason
+- **Threat model:** 76 threats (41 security, 9 privacy, 26 AI); each names the file, card or reason
   that answers it, and a guard checks this on every commit ([threat model](docs/threat-model.md)).
 - **Card data:** tokens only, never a full card number, not even in tests
   ([ADR 0001](docs/adr/0001-card-data.md), [data classification](docs/data-classification.md)).
@@ -97,8 +97,11 @@ prices with sources, and what is left out: [cost estimate](docs/cost-estimate.md
 - **Incident drill** (a leaked agent password): planned, card 7.3.
 
 ## Feedback for the StarRocks product team
-Found while building, written up for the product team (card 8.1, [#19](https://github.com/lubobali/starrocks-payments-poc/issues/19)):
-- No "is this async materialized view stale right now" flag; we compare refresh times ourselves.
+Found while building and written up for the product team ([product feedback](docs/product-feedback.md), card 8.1):
+- **Main item, ready as a GitHub issue:** an async materialized view can be behind its table while
+  every documented status reads healthy; StarRocks already knows (a debug function lists the stale
+  partitions), so we ask for a documented column. `make feedback-repro` shows it on a scratch
+  database.
 - Failed logins are not in the audit log by default.
 - A Routine Load job's owner cannot be changed, and a stopped job cannot be resumed.
 - Row access and masking policies cannot be used on a table that feeds a materialized view.
