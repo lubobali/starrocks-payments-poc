@@ -5,8 +5,9 @@
 
 1. The database connection: StarRocks as pp_bi (IMPERSONATE only), "impersonate logged in user"
    on, so each query runs as the person looking; no DML, not in SQL Lab, no uploads; per-user cache.
-2. Datasets: the finance views and the card 7.2 agent tiles (sql/dashboards/agent_home/), read as
-   they are; the statement report reuses sql/reports/statement_reconciliation.sql.
+2. Datasets: all SQL (virtual) datasets, because Superset reads table metadata as pp_bi itself,
+   which sees no view. They select from the finance views, run the card 7.2 agent tiles
+   (sql/dashboards/agent_home/) as they are, and reuse sql/reports/statement_reconciliation.sql.
 3. Charts (money as DECIMAL in SQL, never float math) and two dashboards:
    "Month-end close" (role PP Finance) and "My home" (role PP Agent).
 4. Roles: Gamma's permissions minus editing, CSV export, "view query", SQL Lab; plus the datasets.

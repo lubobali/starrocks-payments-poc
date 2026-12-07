@@ -23,6 +23,7 @@ import os
 import subprocess
 import sys
 import time
+import urllib.request
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -284,8 +285,8 @@ def audit(since: str) -> None:
 
 
 def setup_checks() -> None:
-    req = __import__("urllib.request").request.Request(BASE + "/login/")
-    with __import__("urllib.request").request.urlopen(req) as r:  # noqa: S310 (localhost)
+    req = urllib.request.Request(BASE + "/login/")  # noqa: S310 (fixed localhost URL)
+    with urllib.request.urlopen(req) as r:  # noqa: S310 (localhost)
         csp = r.headers.get("Content-Security-Policy", "")
     check("default-src" in csp, "Talisman: Content-Security-Policy header on the login page")
     out = subprocess.run(
@@ -316,5 +317,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    json.dumps({})
     sys.exit(main())
