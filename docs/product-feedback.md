@@ -64,8 +64,8 @@ December sales in the table: 3; in the MV: 1
 information_schema: IS_ACTIVE=true, LAST_REFRESH_STATE=SUCCESS, QUERY_REWRITE_STATUS=VALID, LAST_FRESHNESS_CONFIRMED_AT=2026-12-07 06:32:14
 inspect_mv_refresh_info: mvToRefreshPartitions=['p202612_202701']
 ```
-Every documented column reads as healthy. Only the debug function shows that the December
-partition is behind. The [`inspect_mv_refresh_info` page](https://docs.starrocks.io/docs/sql-reference/sql-functions/meta-functions/inspect_mv_refresh_info/)
+No single documented column or status says the MV is behind. Only the debug function names the
+December partition. (It can be worked out by hand from two documented sources; see Workarounds.) The [`inspect_mv_refresh_info` page](https://docs.starrocks.io/docs/sql-reference/sql-functions/meta-functions/inspect_mv_refresh_info/)
 does not document the `mvToRefreshPartitions` field. In `MetaFunctions` (branch-4.1.8) an internal
 error in this check is logged and returns an empty set, so an empty list can mean "fresh" or
 "failed".
@@ -80,16 +80,18 @@ A documented, supported way to see that the MV is behind, in the place people al
 
 ### Why it matters
 We built a payments analytics PoC (a fictional customer with ~2M transactions a day). Its money
-reports read two async MVs that refresh every 15 minutes, and finance reads them through a view.
+reports read two async MVs (one refreshes every 15 minutes, one when its base changes), and
+finance reads them through a view.
 - **A short lag is fine by design.** Being 15 minutes behind is expected. The problem is not
   knowing whether the lag is 3 minutes or since yesterday. A failed or stuck refresh looks the same
   as a fresh MV. Issues such as #73687 ("The MV stays `IS_ACTIVE=true` /
-  `LAST_REFRESH_STATE=SUCCESS` with stale rows") and #76758 ("an 8-day query returned 7 days"
-  while a refresh was running) show how this surprises people.
+  `LAST_REFRESH_STATE=SUCCESS` with stale rows") and PR #76758 ("Observed in production: an 8-day
+  query returned 7 days", while a day partition was refreshing) show how this surprises people.
 - **Direct reads have no protection.** The optimizer refuses to rewrite to a stale MV (default
   `query_rewrite_consistency = checked`), which is great. A report or a view that reads the MV
-  directly gets the old numbers with no signal. In our live test, finance's view returned a
-  December total 750 rows short while every column read as healthy.
+  directly gets the old numbers with no signal. In our live test (Dec 7, 06:10 UTC, 30 s after a
+  burst of new sales), finance's view counted 1,881,657 December transactions while the table had
+  1,882,407, and the MV's status still read SKIPPED / VALID.
 - **Reconciliation gives false alarms.** A month-end check on a stale MV reports differences that
   are not real. We now force `REFRESH ... WITH SYNC MODE` and compare counts with the base table
   first ([reconciliation](reconciliation.md)).
@@ -107,7 +109,8 @@ reports read two async MVs that refresh every 15 minutes, and finance reads them
 ### Suggested fix
 1. Show the result of the check the refresh scheduler already runs (`MvRefreshArbiter`, which
    `inspect_mv_refresh_info` calls) as a column in `information_schema.materialized_views` and
-   `SHOW MATERIALIZED VIEWS`, with the same privilege rules as the rest of the row.
+   `SHOW MATERIALIZED VIEWS`. A value cached from the scheduler's last check would keep the
+   system table cheap to read.
 2. Document `mvToRefreshPartitions` in the `inspect_mv_refresh_info` reference.
 3. Return an error, not an empty set, when the check fails.
 4. Add a "Is my materialized view up to date?" section to
@@ -127,7 +130,7 @@ MV all worked as documented.
 ---
 
 ## Other items found while building
-Smaller items, already shared as public feedback on the project board (issue #19). Security-related
+Smaller items, also listed on the project board (issue #19). Security-related
 items are described in general words only.
 
 **Security and access (4.1.8):**
@@ -141,8 +144,7 @@ items are described in general words only.
 - System tables show every user the metadata of all load jobs.
 - Row access and masking policies cannot be used on a table that feeds a materialized view, so they
   cannot replace secure views on a fact table like ours.
-- Privilege gaps in two built-in functions: one reported to the vendor privately on Dec 5, a
-  second being reported privately (found Dec 7). Details here after they are fixed.
+- Two privilege gaps were reported to the vendor privately. Details here after they are fixed.
 
 **Operations:**
 - A Routine Load job's owner cannot be changed, and a stopped job cannot be resumed; moving a job

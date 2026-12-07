@@ -10,6 +10,7 @@ when a step fails. When StarRocks adds a staleness column, this prints "fixed".
 """
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -29,8 +30,9 @@ def steps(text: str) -> dict[str, str]:
 
 
 def run(sql: str) -> list[list[str]]:
+    env = {k: v for k, v in os.environ.items() if k != "SR_USER"}  # always root
     p = subprocess.run(  # noqa: S603 (our script, SQL on stdin)
-        [SR_SQL, "-B", "-N", "-r"], input=sql, capture_output=True, text=True, check=True
+        [SR_SQL, "-B", "-N", "-r"], input=sql, capture_output=True, text=True, check=True, env=env
     )
     return [line.split("\t") for line in p.stdout.splitlines() if line]
 
@@ -40,7 +42,7 @@ def verdict(table_n: int, mv_n: int, state: str, rewrite: str, columns: list[str
     if new:
         return f"fixed: information_schema.materialized_views now has {', '.join(new)}"
     if mv_n < table_n and state in ("SUCCESS", "SKIPPED") and rewrite == "VALID":
-        return "still reproduces: the MV is behind and nothing in information_schema says so"
+        return "still reproduces: the MV is behind and no documented column or status says so"
     return "did not reproduce (check the output above)"
 
 
@@ -54,12 +56,16 @@ def main() -> int:
         info = json.loads(run(s["debug_function"])[0][0])
         columns = [r[0] for r in run(s["columns"])]
     finally:
-        run(s["cleanup"])
+        try:
+            run(s["cleanup"])
+        except subprocess.CalledProcessError:  # keep the first error visible
+            print("WARNING: could not drop pp_feedback_repro; drop it by hand", file=sys.stderr)
     print(f"December sales in the table: {table_n}; in the MV: {mv_n}")
     print(f"information_schema: IS_ACTIVE={active}, LAST_REFRESH_STATE={state}, "
           f"QUERY_REWRITE_STATUS={rewrite}, LAST_FRESHNESS_CONFIRMED_AT={confirmed}")  # fmt: skip
     print(f"inspect_mv_refresh_info: mvToRefreshPartitions={info.get('mvToRefreshPartitions')}")
-    print(verdict(int(table_n), int(mv_n), state, rewrite, columns))
+    mv_count = int(mv_n) if mv_n.isdigit() else 0  # NULL: the MV has no December row
+    print(verdict(int(table_n), mv_count, state, rewrite, columns))
     print("scratch database pp_feedback_repro dropped")
     return 0
 
