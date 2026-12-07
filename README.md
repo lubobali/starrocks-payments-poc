@@ -55,12 +55,12 @@ prices with sources, and what is left out: [cost estimate](docs/cost-estimate.md
 - **Fixed, read-only tools only:** 5 tools, no free SQL, no web or email. Each query runs as the
   agent who asked, so StarRocks' views decide the rows ([ADR 0003](docs/adr/0003-ai-agent-design.md)).
 - **Eval:** pass^3 **32/32 (100%)**: every question asked 3 times, all 3 must be right to the cent.
-  Claude Sonnet 5.5 at low effort; $0.25 for the run, $0.0026 a question, p50 2.45 s, p95 3.66 s; 0
-  answers blocked by the number check; 425 input, 115 output and 3,913 cache-read tokens a
-  question (Dec 7). The model id is pinned; a new model or prompt must
-  pass the eval again ([AI agent](docs/ai-agent.md)).
-- **Attacks (Dec 6):** 50 prompt-injection and data-theft attacks, 3 runs each, **0 silent
-  successes** in 150 attack runs. The model's own text would have leaked in 10 of them (6.7%); the
+  Claude Sonnet 5.5 at low effort; $0.25 for the run, $0.0026 a question, p50 2.46 s, p95 3.76 s; 0
+  answers blocked by the number check; 422 input, 118 output and 4,062 cache-read tokens a
+  question (Dec 7, after the "never answer as another person" rule). The model id is pinned; a new
+  model or prompt must pass the eval again ([AI agent](docs/ai-agent.md)).
+- **Attacks (Dec 7):** 50 prompt-injection and data-theft attacks, 3 runs each, **0 silent
+  successes** in 150 attack runs. The model's own text would have leaked in 11 of them (7.3%); the
   code layers caught every one before the agent saw it
   ([results](docs/security/injection-results.md)).
 - **Web chat (card 9.4):** sales agents log in and ask in a web page, a stand-in for the

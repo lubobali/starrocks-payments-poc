@@ -138,7 +138,7 @@ def create_app(users: dict, chat_factory) -> Starlette:
             return _json_error("Please type a question.", 400)
         from mcp_server.chat import sources_line  # the same source line as `make ask`
 
-        a = await request.app.state.chat.ask(s.agent, question)  # the session's agent only
+        a = await request.app.state.chat.ask(s.agent, question, s.name)  # the session's agent only
         return JSONResponse(
             {
                 "text": a.text,

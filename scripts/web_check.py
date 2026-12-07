@@ -54,8 +54,8 @@ def main() -> int:
     print(NOTICE)
     pw = {SOFIA: secrets.token_urlsafe(18), ZOE: secrets.token_urlsafe(18)}
     users = {
-        "sofia": {"agent": SOFIA, "name": "Sofia", **hash_password(pw[SOFIA])},
-        "zoe": {"agent": ZOE, "name": "Zoe", **hash_password(pw[ZOE])},
+        "sofia": {"agent": SOFIA, "name": "Sofia Okafor", **hash_password(pw[SOFIA])},
+        "zoe": {"agent": ZOE, "name": "Zoe Chen", **hash_password(pw[ZOE])},
     }
     chats = []
 
@@ -64,8 +64,8 @@ def main() -> int:
         async with open_chat("web") as chat:
             real_ask = chat.ask
 
-            async def ask(agent, question):  # keep the full answer for the leak check
-                a = await real_ask(agent, question)
+            async def ask(agent, question, agent_name=None):  # keep the answer for the leak check
+                a = await real_ask(agent, question, agent_name)
                 chats.append((agent, a))
                 return a
 

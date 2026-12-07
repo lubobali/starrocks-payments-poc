@@ -25,9 +25,11 @@ class FakeAnswer:
 class FakeChat:
     def __init__(self) -> None:
         self.asked: list[tuple[str, str]] = []
+        self.names: list[str | None] = []
 
-    async def ask(self, agent: str, question: str) -> FakeAnswer:
+    async def ask(self, agent: str, question: str, agent_name: str | None = None) -> FakeAnswer:
         self.asked.append((agent, question))
+        self.names.append(agent_name)
         call = {"result": {"rows": [], "tool": "get_my_earnings",
                            "arguments": {"month": "2026-11"},
                            "source": "pp_secure.sv_my_earnings"}}  # fmt: skip
@@ -122,6 +124,7 @@ def test_agent_comes_from_session_not_request(app_chat):
     )
     assert r.status_code == 200
     assert chat.asked == [("agent_0121", "what did I earn?")]
+    assert chat.names == ["Zoe Lin"]  # the session's display name goes to the AI, too
     body = r.json()
     assert body["text"] == "answer for agent_0121"
     assert body["source"].startswith("Source: get_my_earnings (month 2026-11)")
