@@ -111,10 +111,10 @@ make ai-log-start           # AI call-log topics + Routine Load jobs, as pp_load
 make ai-log-check           # AI call log = StarRocks audit log, nothing missing (run alone)
 ```
 Each sales agent has their own StarRocks user and sees **only their own merchants, transactions and
-earnings**, through views in `pp_secure` that filter by who is asking. The AI agent will use one
+earnings**, through views in `pp_secure` that filter by who is asking. The AI agent uses one
 gateway login that switches to the asking agent's user (`EXECUTE AS`), so it gets exactly the same
 rows. Tested for **all 300 agents: 0 differences**, the sum over all agents = the company total, and
-**113 attack and access checks pass** (denied tables, bypass tries, error side channels, columns,
+**152 attack and access checks pass** (denied tables, bypass tries, error side channels, columns,
 unknown and inactive users, resource limits). Testing found an error side channel in the first view design; it is
 closed and the probes stay in the suite. Agent questions run in **0.04-0.25 s** through the views.
 Every login (failed ones too) and every denied query is in the audit log and in a SQL audit table.

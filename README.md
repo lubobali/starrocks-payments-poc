@@ -12,8 +12,8 @@ ask 'what did I earn this month?'" I play the post-sales database engineer who t
 signed deal to production on StarRocks 4.1.8.
 
 ## Results against the success criteria (agreed at kickoff)
-Every number below is from a fresh run on **Dec 7, 2026** unless marked Dec 6, on one laptop (Apple M1 Pro, Docker 8
-GB, 1 FE + 1 BE) with **295.7M transactions**, 27% of the real 1.1 billion. Speed on the real
+Every number below is from a fresh run on **Dec 7, 2026** unless marked Dec 6, on one laptop
+(Apple M1 Pro, Docker 8 GB, 1 FE + 1 BE) with **295.7M transactions**, 27% of the real 1.1 billion. Speed on the real
 cluster has to be measured again; correctness and security do not depend on size.
 
 | # | Criterion | Result | Status | How to check |
@@ -45,9 +45,11 @@ prices with sources, and what is left out: [cost estimate](docs/cost-estimate.md
   ([benchmark](docs/benchmark-300-agents.md)).
 - **Slow Monday dashboards (support ticket):** found and fixed from a query profile, with no data
   leaving the cluster ([ticket](docs/support/ticket-7.2-monday-dashboard.md)).
-- **Security gaps in the database itself:** a view could leak whether a hidden row exists, and one
-  table function had no privilege check. Both are worked around and tested; one is reported to the
-  vendor privately ([security model](docs/security-model.md)).
+- **Security gaps in the database itself:** a view could leak whether a hidden row exists, one
+  table function had no privilege check, and some object metadata is visible without a privilege.
+  The first two are worked around and tested; agents and the AI cannot reach the third. Two are
+  reported to the vendor privately ([security model](docs/security-model.md),
+  [threat model](docs/threat-model.md)).
 - **The AI's API credit ran out with no alarm:** now a weekly check flags failing AI answers
   ([health check](docs/health/2026-W50.md)).
 
@@ -98,9 +100,10 @@ month is final) and **"My home"** for the agents (the Monday dashboard of card 7
 6.1.0 on this Mac only (`make bi-up`, `make bi-setup`, http://127.0.0.1:8089).
 
 - **Every query runs as the person looking.** Superset's StarRocks connector starts each query
-  with `EXECUTE AS "<user>" WITH NO REVERT`; its own login (`pp_bi`) reads no data alone (only a one-constant view it needs to connect). So
-  StarRocks' secure views decide the rows, the same model as the AI, and the audit log names the
-  person. Agents' dashboard queries run in the agents' resource group (`rg_agents`, checked).
+  with `EXECUTE AS "<user>" WITH NO REVERT`; its own login (`pp_bi`) reads no data alone (only a
+  one-constant view it needs to connect). So StarRocks' secure views decide the rows, the same
+  model as the AI, and the audit log names the person. Agents' dashboard queries run in the
+  agents' resource group (`rg_agents`, checked).
 - `make bi-check` (Dec 7), 24 checks, all passed:
   - finance numbers equal the reports **to the cent**: 12-month residual, 36 cells, $41,286,314.40;
     the 22 month × processor lines with statement exceptions; last month's commission $3,733,866.41;
@@ -137,7 +140,8 @@ month is final) and **"My home"** for the agents (the Monday dashboard of card 7
 - **Incident drill** (a leaked agent password): planned, card 7.3.
 
 ## Feedback for the StarRocks product team
-Found while building and written up for the product team ([product feedback](docs/product-feedback.md), card 8.1):
+Found while building and written up for the product team
+([product feedback](docs/product-feedback.md), card 8.1):
 - **Main item, ready as a GitHub issue:** an async materialized view can be behind its table while
   every documented status reads healthy; StarRocks already knows (a debug function lists the stale
   partitions), so we ask for a documented column. `make feedback-repro` shows it on a scratch
@@ -186,10 +190,10 @@ flowchart LR
             AUD["Audit log<br/>every query, every user"]
         end
         MCP["Our MCP server<br/>fixed read-only tools<br/>one database user per agent"]
-        SUP["Superset dashboards<br/>for finance"]:::later
+        SUP["Superset dashboards<br/>finance and agents"]
     end
 
-    AI["Chat app + Claude<br/>agent asks in plain English"]
+    AI["Web chat + Claude<br/>agent asks in plain English"]
 
     F -->|"INSERT … FROM FILES()"| RAW
     K -->|"Routine Load, timezone UTC"| RAW
@@ -199,7 +203,7 @@ flowchart LR
     SV -->|"every query logged"| AUD
     SV -->|"SQL as that agent's read-only user"| MCP
     MCP <-->|"tool call / result"| AI
-    SV -.-> SUP
+    SV -->|"as the person looking"| SUP
 
     classDef later stroke-dasharray: 6 4,color:#777
 ```
@@ -217,6 +221,7 @@ flowchart LR
 
 ## Status
 v1 (the core post-sales job plus basic security) is complete except the video (8.3). Product
-feedback (8.1) is done, and so are the web chat with login (9.4) and the Superset dashboards (9.3). Done beyond v1: threat model (1.4), AI security research (4.0), attacks on
-our own agent (4.3), security watcher (6.1), AI review of pull requests (6.3). Planned: lake history
+feedback (8.1) is done, and so are the web chat with login (9.4) and the Superset dashboards
+(9.3). Done beyond v1: threat model (1.4), AI security research (4.0), attacks on our own agent
+(4.3), security watcher (6.1), AI review of pull requests (6.3). Planned: lake history
 on S3 (2.3), red-team agent (6.2), incident drill (7.3), full runbook (7.4), and the stretch cards.
