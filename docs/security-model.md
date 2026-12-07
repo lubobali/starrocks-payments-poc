@@ -245,6 +245,33 @@ Each rule names the log it reads and the test that proves it; nothing here is a 
 | R8 audit quiet | audit newest row | `make watch-test` R8 fire (30 min later) / quiet |
 | Explanation check | the model's JSON | `tests/test_watcher.py`; `make watch-demo` |
 
+## Weekly health check (card 7.1)
+`make health` writes one page a week ([docs/health/](health/)), read as `pp_health`, which has no data
+table or view. SELECT on the
+audit table, the two AI logs and `pp_watch.v_open_alerts`; SELECT on `sys.role_edges`,
+`grants_to_users`, `grants_to_roles` (granted one by one instead of `user_admin`, tested); REFRESH
+on the two MVs, the smallest privilege that shows their refresh state (SELECT stays refused; the
+cost: it could start a refresh). No OPERATE: cluster metrics come from the FE and BE `/metrics`
+endpoints. `make health-test` proves it cannot read a transaction, an MV row, a secure view or
+`fe_metrics`, and that a paused job, an agent given `pp_finance` and a silent audit log each make
+their check fail.
+- **Statement text is the one data path:** the audit log's `stmt` can hold literals (merchant
+  names, ids). Slow-query shapes are masked in SQL before they leave the database: every string
+  literal, closed or cut off at 400 characters, every double-quoted string and every number (the
+  AI review of PR 46 found the cut-off case). Failed-login names are shown only if they match the
+  account's user pattern (a person may type a password as a user name). Then the canary check,
+  case ignored. With no source files on the host there are no canaries, and nothing is written.
+- **Silence is not health:** missing metrics, no container found or a source that cannot be read
+  is `unknown`, ranked above `warn` in the recommendation; no AI answers in a week warns; an
+  expected MV that is not visible fails. Limit: an MV that refreshes on base-table change has no
+  schedule to judge staleness by, and pp_health cannot read the base table.
+- **Privileges as code:** `health/privilege_baseline.json` is the reviewed list of every role
+  link and role grant. Any difference fails the week's check; an intended change is a PR to the
+  baseline. Limit: StarRocks does not list grants on `sys` tables in `grants_to_roles`, so those
+  three grants are not compared.
+- **First run (Dec 7):** 15 ok, 2 warn. The recommendation is our own habit: root logged in
+  3,067 times that week, through `scripts/sr_sql.sh` (threat T39, accepted for the PoC).
+
 ## Routine Load moved off root
 A Routine Load job runs as its creator, and that cannot be changed. `scripts/stream_handover.py`
 pauses the job, records its last offsets and final counts in `pennyperfect.ops_stream_jobs`, stops it,
