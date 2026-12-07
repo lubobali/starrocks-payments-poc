@@ -77,7 +77,8 @@ SELECT * FROM (
 -- Same columns and rules as sv_my_transactions. The window is OUR constant and sits inside the
 -- fence, so the scan reads only the last 35 day partitions; the caller's own filter still stays
 -- outside (no side channel). On sv_my_transactions a "today" tile read all 367 partitions (28.9M
--- rows, 0.5-0.9 s); here 32 partitions, 0.08 s (docs/support/ticket-7.2-monday-dashboard.md).
+-- rows, 0.5-0.9 s); here 32 partitions (the day partitions that exist in the window), 0.04-0.08 s (docs/support/
+-- ticket-7.2-monday-dashboard.md).
 -- CURRENT_DATE() is folded when the query is planned, so pruning works (EXPLAIN partitions=).
 -- Window: today and the 35 days before. Enough for any 7-day tile and for month to date (a month
 -- has at most 31 days). Older questions are monthly: sv_my_earnings. CURRENT_DATE() uses the

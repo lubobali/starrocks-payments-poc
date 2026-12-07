@@ -179,7 +179,7 @@ clusters create the job as `pp_loader` from the start (`make stream-start`).
 
 | Test | Result |
 |---|---|
-| Every agent, every view: 300 agents × 3 views × 6 numbers = base data for that agent | 0 differences (66 s) |
+| Every agent, every view: 300 agents × 4 views × 6 numbers = base data for that agent | 0 differences (66 s) |
 | Recent view (card 7.2): each agent's own last 35 days = base data, nothing older (300 agents) | 0 differences |
 | All agents together = company total (merchants, transactions, sales, net, residual, commission) | equal |
 | Denied: base tables, MVs, finance and bank views, statistics, GRANT to self, SET ROLE, EXECUTE AS another agent, CREATE / INSERT / DROP / ALTER, CREATE USER, another user's password, audit table | all denied |

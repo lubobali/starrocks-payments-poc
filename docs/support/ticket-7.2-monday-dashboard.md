@@ -60,7 +60,7 @@ helps, but the tiles would still read 10x more than they need.
 |---|---:|---:|
 | Dashboards that failed (300 agents in 60 s) | 99 | **0** |
 | Dashboard p50 / p95 (dashboards that loaded) | 8.0 s / 9.3 s | **0.08 s / 0.24 s** |
-| Tile on raw transactions: partitions read | 367 of 367 | **32 of 367** |
+| Tile on raw transactions: partitions read (32 = the day partitions in the window) | 367 of 367 | **32 of 367** |
 | Same tile alone: total / `RawRowsRead` / scan time | 636 ms / 28.9M / 395 ms | **193 ms / 6.0M / 59 ms** |
 | Average rows scanned per raw tile (audit) | 5.1M | 0.8M |
 | Average wait in the queue (audit) | 6.8 s | **2 ms** |
