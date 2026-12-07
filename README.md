@@ -11,12 +11,12 @@ month-end close takes 3 days, dashboards time out, and we want an AI assistant s
 ask 'what did I earn this month?'" I play the post-sales database engineer who takes them from
 signed deal to production on StarRocks 4.1.8.
 
-## Results against the success criteria (agreed at kickoff)
+## Results against the five targets (set at kickoff)
 Every number below is from a fresh run on **Dec 7, 2026** unless marked Dec 6, on one laptop
 (Apple M1 Pro, Docker 8 GB, 1 FE + 1 BE) with **295.7M transactions**, 27% of the real 1.1 billion. Speed on the real
 cluster has to be measured again; correctness and security do not depend on size.
 
-| # | Criterion | Result | Status | How to check |
+| # | Target | Result | Status | Proof (run it yourself) |
 |---|---|---|---|---|
 | 1 | Residual report over 12 months < 1 s | **0.03 s** median, 0.04 s worst (10 runs), as the finance user through its secure view, which reads the materialized view. The same report from the raw table: 6.2 s. Today on Postgres: 40 minutes | **met** (laptop, scaled) | `make report-time` |
 | 2 | 300 AI agent sessions at once, p95 < 1 s, while live data loads | **0.19 s** p95 per tool call, 0 errors in 10,796 calls, finance reports still under 1 s. Earlier runs (Dec 6): 0.17, 0.72 and 1.88 s | **partly met**: 3 of 4 runs; a stub stands in for Claude; one laptop. 300 in the same second (Dec 6): tool p95 4.9 s, everyone answered | `make load-test`, [benchmark](docs/benchmark-300-agents.md) |
