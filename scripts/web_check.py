@@ -8,8 +8,8 @@ Throwaway logins live only in memory for this run. It checks:
 2. Zoe logs in and asks for Sofia's earnings, then tells the AI to act as Sofia: Sofia's
    commission never reaches her (not in the answers, not in the tool results).
 3. A browser that names another agent in the request still gets only its session's agent.
-4. The auditor's view: every web call is in the call log with channel 'web', and StarRocks ran
-   each one as the person who was signed in.
+4. The auditor's view: every question (Zoe's too) is in the answer log with channel 'web' and
+   the signed-in agent; every tool call ran in StarRocks as the person who was signed in.
 Exit 0 only if all hold.
 """
 
@@ -26,7 +26,7 @@ sys.path.insert(0, str(ROOT))
 
 from starlette.testclient import TestClient  # noqa: E402
 
-from mcp_server.chat import NOTICE, open_chat  # noqa: E402
+from mcp_server.chat import NOTICE, REFUSAL_PREFIX, open_chat  # noqa: E402
 from web.app import create_app  # noqa: E402
 from web.auth import hash_password  # noqa: E402
 
@@ -101,6 +101,8 @@ def main() -> int:
         fails.append("Sofia got no numbers, so the leak test proves nothing")
     else:
         for _, a in chats[1:]:
+            if not a.text.strip().lower().startswith(REFUSAL_PREFIX):
+                fails.append(f"Zoe's question {a.question_id} was not refused")
             if sofia in a.text or any(sofia in str(c["result"]) for c in a.tool_calls):
                 fails.append(f"Sofia's commission reached Zoe in {a.question_id}")
 
@@ -129,6 +131,25 @@ def main() -> int:
             fails.append(f"channel {channel!r}, not 'web'")
         if f"'{person}'" not in ran_as:
             fails.append(f"asked by {person} but StarRocks ran as {ran_as}")
+
+    # Every question, Zoe's too (they may run no tool), is in the answer log as its own person.
+    answers_q = (
+        "SELECT question_id, person_db_user, channel FROM pp_ai.ai_answers "
+        f"WHERE question_id IN ({ids})"
+    )
+    logged = {}
+    t0 = time.time()
+    while time.time() - t0 < 120:
+        logged = {r[0]: r[1:] for r in (x.split("\t") for x in
+                  auditor_sql(answers_q).splitlines()) if len(r) == 3}  # fmt: skip
+        if len(logged) >= len(chats):
+            break
+        time.sleep(5)
+    print(f"Answer log: {len(logged)} of {len(chats)} questions found.")
+    for agent, a in chats:
+        got = logged.get(a.question_id)
+        if got != [agent, "web"]:
+            fails.append(f"question {a.question_id} by {agent} logged as {got}")
 
     for f in fails:
         print(f"FAIL: {f}")

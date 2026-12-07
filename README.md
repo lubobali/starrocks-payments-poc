@@ -67,7 +67,7 @@ prices with sources, and what is left out: [cost estimate](docs/cost-estimate.md
   customer's own agent portal: `make web-logins` once, then `make web` and open
   http://127.0.0.1:8088. Same backend as `make ask`; the agent comes only from the login session.
   `make web-check` (Dec 7): Sofia got $423,696.50 with its source line, Zoe was refused twice,
-  and the auditor saw the call with channel `web`, run by StarRocks as Sofia.
+  and all 3 questions were in the audit log with channel `web` and the right person.
 - **Who did the AI act for** is one query: our call log joined to StarRocks' own audit log
   (`sql/reports/ai_acted_for.sql`), run as the auditor on Dec 7 (first rows, some columns):
 
