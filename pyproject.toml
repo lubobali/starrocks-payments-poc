@@ -12,6 +12,9 @@ dependencies = [
     "numpy>=2.5.5",
     "pyarrow>=26.0.1",
     "pyyaml>=6.0.4",  # mcp_server/tools.yaml
+    # The web chat (card 9.4). Already installed by mcp; pinned here because web/ imports them.
+    "starlette==1.10.0",
+    "uvicorn==0.55.0",
 ]
 
 [tool.uv]

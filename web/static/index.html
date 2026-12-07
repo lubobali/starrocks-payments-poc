@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PennyPerfect · Earnings assistant</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="logo">PP</span> PennyPerfect <span class="muted">Earnings assistant</span></div>
+    <div id="who" class="who" hidden>
+      <span id="who-name"></span> <span id="who-agent" class="muted"></span>
+      <button id="logout" class="link" type="button">Log out</button>
+    </div>
+  </header>
+
+  <main>
+    <section id="login-view" class="card login" hidden>
+      <h1>Sign in</h1>
+      <p class="muted">Sales agents only. You see your own merchants and earnings, nobody else's.</p>
+      <form id="login-form" autocomplete="on">
+        <label>Username <input id="username" name="username" autocomplete="username" required></label>
+        <label>Password <input id="password" name="password" type="password" autocomplete="current-password" required></label>
+        <button type="submit" class="primary">Sign in</button>
+        <p id="login-error" class="error" role="alert"></p>
+      </form>
+    </section>
+
+    <section id="chat-view" class="chat" hidden>
+      <div id="messages" class="messages" aria-live="polite">
+        <div class="hello">
+          <h2>Ask about your earnings in plain English</h2>
+          <div class="chips">
+            <button type="button" class="chip">What did I earn in November 2026?</button>
+            <button type="button" class="chip">Who are my top 5 merchants?</button>
+            <button type="button" class="chip">Compare October and November 2026.</button>
+            <button type="button" class="chip">Show my earnings for the last 12 months.</button>
+          </div>
+        </div>
+      </div>
+      <form id="ask-form" class="ask">
+        <input id="question" maxlength="2000" placeholder="Ask a question…" autocomplete="off" required>
+        <button type="submit" class="primary" id="send">Ask</button>
+      </form>
+      <p class="notice">Your question, the answer and every tool call are logged for audit and kept 18 months
+        (read by security only). Numbers are checked by code against the database before you see them.</p>
+    </section>
+  </main>
+</body>
+</html>
