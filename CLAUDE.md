@@ -8,7 +8,7 @@ Read `README.md` and the open card first; the board is the plan.
 - One file: `uv run pytest -q tests/test_money.py`
 - Lint and format: `uv run ruff check .` → `All checks passed!`; `uv run ruff format --check .`
 - Every commit hook (gitleaks, PAN guard, threat model, tests, ruff): `prek run --all-files` → all `Passed`
-- Threat-model claims incl. open cards: `make threat-model` → `OK: 77 threats ...`
+- Threat-model claims incl. open cards: `make threat-model` → `OK: 81 threats ...`
 - Cluster checks (need `make up`): `make security-test`, `make reconcile`, `make money-check`
 - SQL as a user: `SR_USER=agent_0054 scripts/sr_sql.sh < file.sql` (SQL on stdin; root if no user)
 

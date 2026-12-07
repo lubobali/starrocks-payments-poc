@@ -362,6 +362,13 @@ views:
     audience: finance_admin
     sources: [dim_merchant]
     columns: [merchant_id, merchant_name, bank_account_token, bank_account_last4]
+  sv_bi_connect:
+    # card 9.3: lets Superset's login (pp_bi) open pp_secure; one constant, no data
+    audience: bi
+    sources: []
+    columns: [ok]
+    derived:
+      ok: public
   sv_fin_reconciliation:
     audience: finance
     sources: [mv_residual_commission, processor_residuals, dim_processor, dim_merchant]

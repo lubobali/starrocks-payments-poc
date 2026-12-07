@@ -1,0 +1,70 @@
+slice_name: 'Statement exceptions: what processors owe us'
+description: null
+certified_by: null
+certification_details: null
+viz_type: table
+params:
+  datasource: 2__table
+  viz_type: table
+  adhoc_filters: []
+  row_limit: 100
+  query_mode: aggregate
+  groupby:
+  - month_start
+  - processor_name
+  metrics:
+  - expressionType: SQL
+    label: Exceptions
+    sqlExpression: SUM(exceptions)
+  - expressionType: SQL
+    label: Owed to us ($)
+    sqlExpression: CAST(SUM(owed_to_us_cents) AS DECIMAL(38, 2)) / 100
+  - expressionType: SQL
+    label: Over-paid ($)
+    sqlExpression: CAST(SUM(over_paid_cents) AS DECIMAL(38, 2)) / 100
+  - expressionType: SQL
+    label: Unknown ($)
+    sqlExpression: CAST(SUM(unknown_cents) AS DECIMAL(38, 2)) / 100
+  timeseries_limit_metric:
+    expressionType: SQL
+    label: Exceptions
+    sqlExpression: SUM(exceptions)
+  order_desc: true
+  table_timestamp_format: '%Y-%m-%d'
+  allow_render_html: false
+  include_search: false
+  show_cell_bars: false
+  column_config:
+    Exceptions:
+      d3NumberFormat: ',d'
+    Owed to us ($):
+      d3NumberFormat: $,.2f
+    Over-paid ($):
+      d3NumberFormat: $,.2f
+    Unknown ($):
+      d3NumberFormat: $,.2f
+query_context: '{"datasource": {"id": 2, "type": "table"}, "force": false, "queries":
+  [{"filters": [], "extras": {"where": "", "having": ""}, "row_limit": 100, "metrics":
+  [{"expressionType": "SQL", "label": "Exceptions", "sqlExpression": "SUM(exceptions)"},
+  {"expressionType": "SQL", "label": "Owed to us ($)", "sqlExpression": "CAST(SUM(owed_to_us_cents)
+  AS DECIMAL(38, 2)) / 100"}, {"expressionType": "SQL", "label": "Over-paid ($)",
+  "sqlExpression": "CAST(SUM(over_paid_cents) AS DECIMAL(38, 2)) / 100"}, {"expressionType":
+  "SQL", "label": "Unknown ($)", "sqlExpression": "CAST(SUM(unknown_cents) AS DECIMAL(38,
+  2)) / 100"}], "columns": ["month_start", "processor_name"], "orderby": [["month_start",
+  false]]}], "form_data": {"datasource": "2__table", "viz_type": "table", "adhoc_filters":
+  [], "row_limit": 100, "query_mode": "aggregate", "groupby": ["month_start", "processor_name"],
+  "metrics": [{"expressionType": "SQL", "label": "Exceptions", "sqlExpression": "SUM(exceptions)"},
+  {"expressionType": "SQL", "label": "Owed to us ($)", "sqlExpression": "CAST(SUM(owed_to_us_cents)
+  AS DECIMAL(38, 2)) / 100"}, {"expressionType": "SQL", "label": "Over-paid ($)",
+  "sqlExpression": "CAST(SUM(over_paid_cents) AS DECIMAL(38, 2)) / 100"}, {"expressionType":
+  "SQL", "label": "Unknown ($)", "sqlExpression": "CAST(SUM(unknown_cents) AS DECIMAL(38,
+  2)) / 100"}], "timeseries_limit_metric": {"expressionType": "SQL", "label": "Exceptions",
+  "sqlExpression": "SUM(exceptions)"}, "order_desc": true, "table_timestamp_format":
+  "%Y-%m-%d", "allow_render_html": false, "include_search": false, "show_cell_bars":
+  false, "column_config": {"Exceptions": {"d3NumberFormat": ",d"}, "Owed to us ($)":
+  {"d3NumberFormat": "$,.2f"}, "Over-paid ($)": {"d3NumberFormat": "$,.2f"}, "Unknown
+  ($)": {"d3NumberFormat": "$,.2f"}}}, "result_format": "json", "result_type": "full"}'
+cache_timeout: null
+uuid: 3a8166d5-a64d-476d-a53d-13c18105975d
+version: 1.0.0
+dataset_uuid: ab9afbd8-0c47-4125-bd59-068600e5763a

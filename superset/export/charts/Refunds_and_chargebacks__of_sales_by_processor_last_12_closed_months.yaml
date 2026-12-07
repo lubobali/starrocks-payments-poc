@@ -1,0 +1,82 @@
+slice_name: Refunds and chargebacks, % of sales, by processor (last 12 closed months)
+description: null
+certified_by: null
+certification_details: null
+viz_type: table
+params:
+  datasource: 1__table
+  viz_type: table
+  adhoc_filters:
+  - expressionType: SQL
+    clause: WHERE
+    sqlExpression: month_start >= date_trunc('month', CURRENT_DATE()) - INTERVAL 12
+      MONTH AND month_start < date_trunc('month', CURRENT_DATE())
+  row_limit: 1000
+  query_mode: aggregate
+  groupby:
+  - processor_name
+  metrics:
+  - expressionType: SQL
+    label: Sales ($)
+    sqlExpression: CAST(SUM(sales_cents) AS DECIMAL(38, 2)) / 100
+  - expressionType: SQL
+    label: Refunds ($)
+    sqlExpression: CAST(SUM(refunds_cents) AS DECIMAL(38, 2)) / 100
+  - expressionType: SQL
+    label: Chargebacks ($)
+    sqlExpression: CAST(SUM(chargebacks_cents) AS DECIMAL(38, 2)) / 100
+  - expressionType: SQL
+    label: Refunds + chargebacks (%)
+    sqlExpression: CAST(-SUM(refunds_cents + chargebacks_cents) AS DECIMAL(38, 4))
+      * 100 / SUM(sales_cents)
+  timeseries_limit_metric:
+    expressionType: SQL
+    label: Sales ($)
+    sqlExpression: CAST(SUM(sales_cents) AS DECIMAL(38, 2)) / 100
+  order_desc: true
+  table_timestamp_format: '%Y-%m-%d'
+  allow_render_html: false
+  include_search: false
+  show_cell_bars: false
+  column_config:
+    Sales ($):
+      d3NumberFormat: $,.2f
+    Refunds ($):
+      d3NumberFormat: $,.2f
+    Chargebacks ($):
+      d3NumberFormat: $,.2f
+    Refunds + chargebacks (%):
+      d3NumberFormat: .2f
+query_context: '{"datasource": {"id": 1, "type": "table"}, "force": false, "queries":
+  [{"filters": [], "extras": {"where": "month_start >= date_trunc(''month'', CURRENT_DATE())
+  - INTERVAL 12 MONTH AND month_start < date_trunc(''month'', CURRENT_DATE())", "having":
+  ""}, "row_limit": 1000, "metrics": [{"expressionType": "SQL", "label": "Sales ($)",
+  "sqlExpression": "CAST(SUM(sales_cents) AS DECIMAL(38, 2)) / 100"}, {"expressionType":
+  "SQL", "label": "Refunds ($)", "sqlExpression": "CAST(SUM(refunds_cents) AS DECIMAL(38,
+  2)) / 100"}, {"expressionType": "SQL", "label": "Chargebacks ($)", "sqlExpression":
+  "CAST(SUM(chargebacks_cents) AS DECIMAL(38, 2)) / 100"}, {"expressionType": "SQL",
+  "label": "Refunds + chargebacks (%)", "sqlExpression": "CAST(-SUM(refunds_cents
+  + chargebacks_cents) AS DECIMAL(38, 4)) * 100 / SUM(sales_cents)"}], "columns":
+  ["processor_name"], "orderby": [[{"expressionType": "SQL", "label": "Sales ($)",
+  "sqlExpression": "CAST(SUM(sales_cents) AS DECIMAL(38, 2)) / 100"}, false]]}], "form_data":
+  {"datasource": "1__table", "viz_type": "table", "adhoc_filters": [{"expressionType":
+  "SQL", "clause": "WHERE", "sqlExpression": "month_start >= date_trunc(''month'',
+  CURRENT_DATE()) - INTERVAL 12 MONTH AND month_start < date_trunc(''month'', CURRENT_DATE())"}],
+  "row_limit": 1000, "query_mode": "aggregate", "groupby": ["processor_name"], "metrics":
+  [{"expressionType": "SQL", "label": "Sales ($)", "sqlExpression": "CAST(SUM(sales_cents)
+  AS DECIMAL(38, 2)) / 100"}, {"expressionType": "SQL", "label": "Refunds ($)", "sqlExpression":
+  "CAST(SUM(refunds_cents) AS DECIMAL(38, 2)) / 100"}, {"expressionType": "SQL", "label":
+  "Chargebacks ($)", "sqlExpression": "CAST(SUM(chargebacks_cents) AS DECIMAL(38,
+  2)) / 100"}, {"expressionType": "SQL", "label": "Refunds + chargebacks (%)", "sqlExpression":
+  "CAST(-SUM(refunds_cents + chargebacks_cents) AS DECIMAL(38, 4)) * 100 / SUM(sales_cents)"}],
+  "timeseries_limit_metric": {"expressionType": "SQL", "label": "Sales ($)", "sqlExpression":
+  "CAST(SUM(sales_cents) AS DECIMAL(38, 2)) / 100"}, "order_desc": true, "table_timestamp_format":
+  "%Y-%m-%d", "allow_render_html": false, "include_search": false, "show_cell_bars":
+  false, "column_config": {"Sales ($)": {"d3NumberFormat": "$,.2f"}, "Refunds ($)":
+  {"d3NumberFormat": "$,.2f"}, "Chargebacks ($)": {"d3NumberFormat": "$,.2f"}, "Refunds
+  + chargebacks (%)": {"d3NumberFormat": ".2f"}}}, "result_format": "json", "result_type":
+  "full"}'
+cache_timeout: null
+uuid: 8c2c1aeb-2ba8-4d17-8241-6c6beb811104
+version: 1.0.0
+dataset_uuid: 8e587fc7-b0f6-42f9-906f-ed411b52b007

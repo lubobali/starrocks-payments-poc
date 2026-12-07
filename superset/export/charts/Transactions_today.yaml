@@ -1,0 +1,28 @@
+slice_name: Transactions today
+description: null
+certified_by: null
+certification_details: null
+viz_type: big_number_total
+params:
+  datasource: 4__table
+  viz_type: big_number_total
+  adhoc_filters: []
+  row_limit: 1000
+  metric:
+    expressionType: SQL
+    label: Transactions
+    sqlExpression: SUM(transactions)
+  y_axis_format: ',d'
+  header_font_size: 0.3
+  subheader_font_size: 0.125
+query_context: '{"datasource": {"id": 4, "type": "table"}, "force": false, "queries":
+  [{"filters": [], "extras": {"where": "", "having": ""}, "row_limit": 1000, "metrics":
+  [{"expressionType": "SQL", "label": "Transactions", "sqlExpression": "SUM(transactions)"}],
+  "columns": []}], "form_data": {"datasource": "4__table", "viz_type": "big_number_total",
+  "adhoc_filters": [], "row_limit": 1000, "metric": {"expressionType": "SQL", "label":
+  "Transactions", "sqlExpression": "SUM(transactions)"}, "y_axis_format": ",d", "header_font_size":
+  0.3, "subheader_font_size": 0.125}, "result_format": "json", "result_type": "full"}'
+cache_timeout: null
+uuid: 9d455039-2120-40c8-9ded-76e7e8711e77
+version: 1.0.0
+dataset_uuid: 8636c0dc-5da9-42c6-b6c7-a335a533bcb4

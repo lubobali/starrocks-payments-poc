@@ -1,0 +1,49 @@
+slice_name: Residual by month and processor (last 12 closed months)
+description: null
+certified_by: null
+certification_details: null
+viz_type: echarts_timeseries_bar
+params:
+  datasource: 1__table
+  viz_type: echarts_timeseries_bar
+  adhoc_filters:
+  - expressionType: SQL
+    clause: WHERE
+    sqlExpression: month_start >= date_trunc('month', CURRENT_DATE()) - INTERVAL 12
+      MONTH AND month_start < date_trunc('month', CURRENT_DATE())
+  row_limit: 1000
+  x_axis: month_start
+  time_grain_sqla: P1M
+  metrics:
+  - expressionType: SQL
+    label: Residual ($)
+    sqlExpression: CAST(SUM(residual_cents) AS DECIMAL(38, 2)) / 100
+  groupby:
+  - processor_name
+  stack: Stack
+  y_axis_format: $,.0f
+  show_legend: true
+  rich_tooltip: true
+  x_axis_time_format: '%b %Y'
+  xAxisLabelRotation: 45
+query_context: '{"datasource": {"id": 1, "type": "table"}, "force": false, "queries":
+  [{"filters": [], "extras": {"where": "month_start >= date_trunc(''month'', CURRENT_DATE())
+  - INTERVAL 12 MONTH AND month_start < date_trunc(''month'', CURRENT_DATE())", "having":
+  ""}, "row_limit": 1000, "metrics": [{"expressionType": "SQL", "label": "Residual
+  ($)", "sqlExpression": "CAST(SUM(residual_cents) AS DECIMAL(38, 2)) / 100"}], "columns":
+  [{"timeGrain": "P1M", "columnType": "BASE_AXIS", "sqlExpression": "month_start",
+  "label": "month_start", "expressionType": "SQL"}, "processor_name"], "orderby":
+  [[{"expressionType": "SQL", "label": "Residual ($)", "sqlExpression": "CAST(SUM(residual_cents)
+  AS DECIMAL(38, 2)) / 100"}, false]]}], "form_data": {"datasource": "1__table", "viz_type":
+  "echarts_timeseries_bar", "adhoc_filters": [{"expressionType": "SQL", "clause":
+  "WHERE", "sqlExpression": "month_start >= date_trunc(''month'', CURRENT_DATE())
+  - INTERVAL 12 MONTH AND month_start < date_trunc(''month'', CURRENT_DATE())"}],
+  "row_limit": 1000, "x_axis": "month_start", "time_grain_sqla": "P1M", "metrics":
+  [{"expressionType": "SQL", "label": "Residual ($)", "sqlExpression": "CAST(SUM(residual_cents)
+  AS DECIMAL(38, 2)) / 100"}], "groupby": ["processor_name"], "stack": "Stack", "y_axis_format":
+  "$,.0f", "show_legend": true, "rich_tooltip": true, "x_axis_time_format": "%b %Y",
+  "xAxisLabelRotation": 45}, "result_format": "json", "result_type": "full"}'
+cache_timeout: null
+uuid: 08232a90-fc28-4ec5-90ad-4d56ecdd5cd2
+version: 1.0.0
+dataset_uuid: 8e587fc7-b0f6-42f9-906f-ed411b52b007

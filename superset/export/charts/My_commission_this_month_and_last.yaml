@@ -1,0 +1,45 @@
+slice_name: My commission, this month and last
+description: null
+certified_by: null
+certification_details: null
+viz_type: table
+params:
+  datasource: 6__table
+  viz_type: table
+  adhoc_filters: []
+  row_limit: 1000
+  query_mode: aggregate
+  groupby:
+  - month_start
+  metrics:
+  - expressionType: SQL
+    label: Commission ($)
+    sqlExpression: CAST(SUM(commission_cents) AS DECIMAL(38, 2)) / 100
+  timeseries_limit_metric:
+    expressionType: SQL
+    label: Commission ($)
+    sqlExpression: CAST(SUM(commission_cents) AS DECIMAL(38, 2)) / 100
+  order_desc: true
+  table_timestamp_format: '%Y-%m-%d'
+  allow_render_html: false
+  include_search: false
+  show_cell_bars: false
+  column_config:
+    Commission ($):
+      d3NumberFormat: $,.2f
+query_context: '{"datasource": {"id": 6, "type": "table"}, "force": false, "queries":
+  [{"filters": [], "extras": {"where": "", "having": ""}, "row_limit": 1000, "metrics":
+  [{"expressionType": "SQL", "label": "Commission ($)", "sqlExpression": "CAST(SUM(commission_cents)
+  AS DECIMAL(38, 2)) / 100"}], "columns": ["month_start"], "orderby": [["month_start",
+  false]]}], "form_data": {"datasource": "6__table", "viz_type": "table", "adhoc_filters":
+  [], "row_limit": 1000, "query_mode": "aggregate", "groupby": ["month_start"], "metrics":
+  [{"expressionType": "SQL", "label": "Commission ($)", "sqlExpression": "CAST(SUM(commission_cents)
+  AS DECIMAL(38, 2)) / 100"}], "timeseries_limit_metric": {"expressionType": "SQL",
+  "label": "Commission ($)", "sqlExpression": "CAST(SUM(commission_cents) AS DECIMAL(38,
+  2)) / 100"}, "order_desc": true, "table_timestamp_format": "%Y-%m-%d", "allow_render_html":
+  false, "include_search": false, "show_cell_bars": false, "column_config": {"Commission
+  ($)": {"d3NumberFormat": "$,.2f"}}}, "result_format": "json", "result_type": "full"}'
+cache_timeout: null
+uuid: 33b0e5b7-343f-4be2-b74b-813d31c3af87
+version: 1.0.0
+dataset_uuid: 1b35b929-c5f9-46b8-948f-d3b285f9afe0

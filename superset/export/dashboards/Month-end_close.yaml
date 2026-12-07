@@ -1,0 +1,454 @@
+dashboard_title: Month-end close
+description: null
+css: null
+slug: month-end-close
+certified_by: null
+certification_details: null
+published: true
+uuid: 9a95ae17-c642-4212-b769-acece1573344
+position:
+  DASHBOARD_VERSION_KEY: v2
+  ROOT_ID:
+    type: ROOT
+    id: ROOT_ID
+    children:
+    - GRID_ID
+  GRID_ID:
+    type: GRID
+    id: GRID_ID
+    children:
+    - ROW-0
+    - ROW-1
+    - ROW-2
+    - ROW-3
+    - ROW-N-J2FHBO19
+    parents:
+    - ROOT_ID
+  HEADER_ID:
+    id: HEADER_ID
+    type: HEADER
+    meta:
+      text: Month-end close
+  ROW-0:
+    type: ROW
+    id: ROW-0
+    children:
+    - CHART-10
+    - CHART-11
+    - CHART-12
+    - CHART-13
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    meta:
+      background: BACKGROUND_TRANSPARENT
+  CHART-10:
+    type: CHART
+    id: CHART-10
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-0
+    meta:
+      chartId: 10
+      width: 3
+      height: 30
+      sliceName: Residual, last closed month
+  CHART-11:
+    type: CHART
+    id: CHART-11
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-0
+    meta:
+      chartId: 11
+      width: 3
+      height: 30
+      sliceName: Commission owed to agents, last closed month
+  CHART-12:
+    type: CHART
+    id: CHART-12
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-0
+    meta:
+      chartId: 12
+      width: 3
+      height: 30
+      sliceName: Residual this month so far (not final)
+  CHART-13:
+    type: CHART
+    id: CHART-13
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-0
+    meta:
+      chartId: 13
+      width: 3
+      height: 30
+      sliceName: Sales today (live)
+  ROW-1:
+    type: ROW
+    id: ROW-1
+    children:
+    - CHART-14
+    - CHART-15
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    meta:
+      background: BACKGROUND_TRANSPARENT
+  CHART-14:
+    type: CHART
+    id: CHART-14
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-1
+    meta:
+      chartId: 14
+      width: 8
+      height: 60
+      sliceName: Residual by month and processor (last 12 closed months)
+  CHART-15:
+    type: CHART
+    id: CHART-15
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-1
+    meta:
+      chartId: 15
+      width: 4
+      height: 60
+      sliceName: Latest transaction loaded
+  ROW-2:
+    type: ROW
+    id: ROW-2
+    children:
+    - CHART-16
+    - CHART-17
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    meta:
+      background: BACKGROUND_TRANSPARENT
+  CHART-16:
+    type: CHART
+    id: CHART-16
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-2
+    meta:
+      chartId: 16
+      width: 6
+      height: 60
+      sliceName: 'Statement exceptions: what processors owe us'
+  CHART-17:
+    type: CHART
+    id: CHART-17
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-2
+    meta:
+      chartId: 17
+      width: 6
+      height: 60
+      sliceName: Commission by agent, last closed month (top 20)
+  ROW-3:
+    type: ROW
+    id: ROW-3
+    children:
+    - CHART-18
+    - CHART-19
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    meta:
+      background: BACKGROUND_TRANSPARENT
+  CHART-18:
+    type: CHART
+    id: CHART-18
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-3
+    meta:
+      chartId: 18
+      width: 7
+      height: 60
+      sliceName: Refunds and chargebacks, % of sales, by processor (last 12 closed
+        months)
+  CHART-19:
+    type: CHART
+    id: CHART-19
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-3
+    meta:
+      chartId: 19
+      width: 5
+      height: 60
+      sliceName: Top 10 merchants by residual, last closed month
+  ROW-N-J2FHBO19:
+    children:
+    - CHART-U23JLRT4
+    - CHART-AID6ZDSP
+    - CHART-4UXP83BV
+    - CHART-1Z44B0UY
+    - CHART-5W1S2BRN
+    - CHART-5L66KRL2
+    - CHART-UNSQNISV
+    - CHART-QYFF92B9
+    - CHART-9YADRQ8S
+    - CHART-OMI7M4LS
+    id: ROW-N-J2FHBO19
+    meta:
+      '0': ROOT_ID
+      background: BACKGROUND_TRANSPARENT
+    type: ROW
+    parents:
+    - ROOT_ID
+    - GRID_ID
+  CHART-U23JLRT4:
+    children: []
+    id: CHART-U23JLRT4
+    meta:
+      chartId: 17
+      height: 50
+      sliceName: Commission by agent, last closed month (top 20)
+      uuid: e964cf31-b3dd-4629-992a-bdd1435b6958
+      width: 4
+    type: CHART
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-N-J2FHBO19
+  CHART-AID6ZDSP:
+    children: []
+    id: CHART-AID6ZDSP
+    meta:
+      chartId: 16
+      height: 50
+      sliceName: 'Statement exceptions: what processors owe us'
+      uuid: 3a8166d5-a64d-476d-a53d-13c18105975d
+      width: 4
+    type: CHART
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-N-J2FHBO19
+  CHART-4UXP83BV:
+    children: []
+    id: CHART-4UXP83BV
+    meta:
+      chartId: 14
+      height: 50
+      sliceName: Residual by month and processor (last 12 closed months)
+      uuid: 08232a90-fc28-4ec5-90ad-4d56ecdd5cd2
+      width: 4
+    type: CHART
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-N-J2FHBO19
+  CHART-1Z44B0UY:
+    children: []
+    id: CHART-1Z44B0UY
+    meta:
+      chartId: 12
+      height: 50
+      sliceName: Residual this month so far (not final)
+      uuid: e9a9986c-e34e-4236-ae96-5c60be2f7d8c
+      width: 4
+    type: CHART
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-N-J2FHBO19
+  CHART-5W1S2BRN:
+    children: []
+    id: CHART-5W1S2BRN
+    meta:
+      chartId: 10
+      height: 50
+      sliceName: Residual, last closed month
+      uuid: e8cacd47-3f2d-4ec2-80a9-48e12cd64fed
+      width: 4
+    type: CHART
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-N-J2FHBO19
+  CHART-5L66KRL2:
+    children: []
+    id: CHART-5L66KRL2
+    meta:
+      chartId: 19
+      height: 50
+      sliceName: Top 10 merchants by residual, last closed month
+      uuid: 71a112a5-93c5-426e-a8b0-3062c22d0d02
+      width: 4
+    type: CHART
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-N-J2FHBO19
+  CHART-UNSQNISV:
+    children: []
+    id: CHART-UNSQNISV
+    meta:
+      chartId: 11
+      height: 50
+      sliceName: Commission owed to agents, last closed month
+      uuid: 2460ead1-f5f1-4ac6-ba21-a7085faf9023
+      width: 4
+    type: CHART
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-N-J2FHBO19
+  CHART-QYFF92B9:
+    children: []
+    id: CHART-QYFF92B9
+    meta:
+      chartId: 13
+      height: 50
+      sliceName: Sales today (live)
+      uuid: f7e6eea2-a634-46b1-94c0-ef78a55c6b53
+      width: 4
+    type: CHART
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-N-J2FHBO19
+  CHART-9YADRQ8S:
+    children: []
+    id: CHART-9YADRQ8S
+    meta:
+      chartId: 18
+      height: 50
+      sliceName: Refunds and chargebacks, % of sales, by processor (last 12 closed
+        months)
+      uuid: 8c2c1aeb-2ba8-4d17-8241-6c6beb811104
+      width: 4
+    type: CHART
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-N-J2FHBO19
+  CHART-OMI7M4LS:
+    children: []
+    id: CHART-OMI7M4LS
+    meta:
+      chartId: 15
+      height: 50
+      sliceName: Latest transaction loaded
+      uuid: 82b4db63-cb5f-4c47-9ee4-f3a8fe234933
+      width: 4
+    type: CHART
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-N-J2FHBO19
+metadata:
+  color_scheme: supersetColors
+  refresh_frequency: 300
+  native_filter_configuration:
+  - id: NATIVE_FILTER-processor
+    name: Processor
+    filterType: filter_select
+    type: NATIVE_FILTER
+    targets:
+    - column:
+        name: processor_name
+      datasetUuid: 8e587fc7-b0f6-42f9-906f-ed411b52b007
+    controlValues:
+      multiSelect: true
+      enableEmptyFilter: false
+      defaultToFirstItem: false
+      inverseSelection: false
+      searchAllOptions: false
+      sortAscending: true
+    defaultDataMask:
+      extraFormData: {}
+      filterState: {}
+      ownState: {}
+    cascadeParentIds: []
+    description: ''
+    scope:
+      rootPath:
+      - ROOT_ID
+      excluded:
+      - 13
+      - 15
+    chartsInScope:
+    - 10
+    - 11
+    - 12
+    - 14
+    - 16
+    - 17
+    - 18
+    - 19
+  - id: NATIVE_FILTER-month
+    name: Month
+    filterType: filter_select
+    type: NATIVE_FILTER
+    targets:
+    - column:
+        name: month_start
+      datasetUuid: 8e587fc7-b0f6-42f9-906f-ed411b52b007
+    controlValues:
+      multiSelect: true
+      enableEmptyFilter: false
+      defaultToFirstItem: false
+      inverseSelection: false
+      searchAllOptions: false
+      sortAscending: false
+    defaultDataMask:
+      extraFormData: {}
+      filterState: {}
+      ownState: {}
+    cascadeParentIds: []
+    description: ''
+    scope:
+      rootPath:
+      - ROOT_ID
+      excluded:
+      - 10
+      - 11
+      - 12
+      - 13
+      - 15
+      - 17
+      - 19
+    chartsInScope:
+    - 14
+    - 16
+    - 18
+  cross_filters_enabled: false
+  timed_refresh_immune_slices: []
+  expanded_slices: {}
+  label_colors: {}
+  shared_label_colors: []
+  map_label_colors: {}
+  color_scheme_domain: []
+theme_uuid: null
+version: 1.0.0

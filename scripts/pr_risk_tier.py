@@ -92,6 +92,17 @@ HIGH = {
         "sql/health/*",
         "scripts/health_test.py",
     ],
+    # Superset runs every query as the person (card 9.3): a change could show one person's rows,
+    # cache or export to another, or widen what the BI login can become.
+    "the Superset dashboards, their login and roles": [
+        "superset/*",
+        "sql/18_bi.sql",
+        "scripts/superset_setup.py",
+        "scripts/superset_api.py",
+        "scripts/superset_secrets.py",
+        "scripts/bi_check.py",
+        "scripts/bi_screens.py",
+    ],
     # Decides what leaves the customer's cluster for support (card 7.2): a change could leak data.
     "the support evidence pack and its redaction": [
         "scripts/evidence_pack.py",

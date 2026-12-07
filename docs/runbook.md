@@ -247,3 +247,21 @@ needs SQL access as `pp_health` and HTTP to the FE and BE `/metrics` ports, noth
 - **Is it working and audited:** `make web-check` (about $0.01).
 - **Production:** the customer's portal with SSO and MFA replaces this login; the page stays
   bound to 127.0.0.1 here.
+
+## 7. Superset dashboards (card 9.3)
+- **Start:** `make up`, then `make bi-up` (secrets in `.secrets/superset.env`, image build, start)
+  and `make bi-setup` once (users, dashboards). Open http://127.0.0.1:8089; logins are in
+  `.secrets/superset_logins.env` (finance_demo, agent_0054, agent_0121, pp_bi_admin). `make
+  bi-down` stops it. Don't run it during `make load-test` (8 GB Docker VM).
+- **A chart says "Access denied" for one person:** the dashboards run as the person. Check the
+  person's StarRocks user and role (`SHOW GRANTS FOR 'agent_0054'@'%'`) and that `pp_bi` has
+  IMPERSONATE on them (`make bi-setup` re-grants). A new agent needs a Superset user whose
+  username is exactly the StarRocks user.
+- **A chart is slow:** `make bi-check` times every chart without cache; the audit table shows the
+  query under `user = 'pp_bi'` and the person in `authorizedUser`.
+- **Numbers look wrong:** `make bi-check` compares them with the reports to the cent. Group by an
+  id, never a name (3 agents share a name).
+- **Turning CSV export on for finance** (a business decision): add `can_csv on Superset` to role
+  `PP Finance` in Security > List Roles. Payout files should come from `make statements`.
+- **Production:** SSO instead of local users, Postgres for Superset's metadata, Redis for cache
+  and rate limits, HTTPS with `SESSION_COOKIE_SECURE = True`.

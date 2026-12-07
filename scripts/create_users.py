@@ -17,6 +17,9 @@
   (sql/16_watcher.sql).
 - pp_health (card 7.1): the weekly health check; metadata, metrics and logs, no data table or view
   (sql/17_health.sql).
+- pp_bi (card 9.3): Superset's login. No role and no SELECT; IMPERSONATE on every agent user and
+  on the finance and dashboard-builder users, so each dashboard query runs as the person looking
+  (sql/18_bi.sql). pp_bi_admin: the user behind Superset's admin login (role pp_bi_modeler).
 - Random passwords go only to .secrets/db_users.env (git-ignored, mode 600) as PW_<user>=...
   A user that exists and already has a password there keeps it.
 - SQL with passwords goes to the mysql client on stdin, never on a command line.
@@ -47,7 +50,11 @@ STAFF = {
     "security_auditor_demo": "pp_auditor",  # reads the audit table, nothing else
     "pp_watcher": "pp_watcher",  # the security watcher (card 6.1): reads logs, writes alerts
     "pp_health": "pp_health",  # weekly health check (card 7.1): metadata and logs, no data
+    "pp_bi": None,  # Superset (card 9.3): IMPERSONATE only, reads nothing alone
+    "pp_bi_admin": "pp_bi_modeler",  # Superset's admin login: builds dashboards (sql/18_bi.sql)
 }
+# Who Superset may run as: the people with a dashboard login (card 9.3), plus every agent.
+BI_TARGETS = ("finance_demo", "finance_admin_demo", "pp_bi_admin")
 AGENT_PROPS = '"max_user_connections" = "10", "session.query_timeout" = "30"'
 NAME = re.compile(r"^[a-z][a-z0-9_]{2,63}$")
 
@@ -102,6 +109,10 @@ def main() -> int:
             stmts.append(f"SET DEFAULT ROLE {role} TO '{user}'@'%';")
     for agent in agents:
         stmts.append(f"GRANT IMPERSONATE ON USER '{agent}'@'%' TO USER 'pp_mcp_gateway'@'%';")
+    for target in (*agents, *BI_TARGETS):
+        stmts.append(f"GRANT IMPERSONATE ON USER '{target}'@'%' TO USER 'pp_bi'@'%';")
+    # The one view pp_bi may read: a constant, so Superset can open pp_secure (sql/18_bi.sql).
+    stmts.append("GRANT SELECT ON VIEW pp_secure.sv_bi_connect TO USER 'pp_bi'@'%';")
     write_secrets(pw)  # before the SQL runs, so a password is never set without being kept
     sql(stdin="\n".join(stmts) + "\n")
     print(f"{len(users)} users ({len(agents)} agents): {created} created, {reset} new passwords")

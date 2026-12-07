@@ -1,0 +1,53 @@
+slice_name: My refunds and chargebacks, last 7 days
+description: null
+certified_by: null
+certification_details: null
+viz_type: table
+params:
+  datasource: 7__table
+  viz_type: table
+  adhoc_filters: []
+  row_limit: 1000
+  query_mode: aggregate
+  groupby:
+  - txn_type
+  metrics:
+  - expressionType: SQL
+    label: Count
+    sqlExpression: SUM(transactions)
+  - expressionType: SQL
+    label: Amount ($)
+    sqlExpression: CAST(SUM(amount_cents) AS DECIMAL(38, 2)) / 100
+  timeseries_limit_metric:
+    expressionType: SQL
+    label: Count
+    sqlExpression: SUM(transactions)
+  order_desc: true
+  table_timestamp_format: '%Y-%m-%d'
+  allow_render_html: false
+  include_search: false
+  show_cell_bars: false
+  column_config:
+    Count:
+      d3NumberFormat: ',d'
+    Amount ($):
+      d3NumberFormat: $,.2f
+query_context: '{"datasource": {"id": 7, "type": "table"}, "force": false, "queries":
+  [{"filters": [], "extras": {"where": "", "having": ""}, "row_limit": 1000, "metrics":
+  [{"expressionType": "SQL", "label": "Count", "sqlExpression": "SUM(transactions)"},
+  {"expressionType": "SQL", "label": "Amount ($)", "sqlExpression": "CAST(SUM(amount_cents)
+  AS DECIMAL(38, 2)) / 100"}], "columns": ["txn_type"], "orderby": [[{"expressionType":
+  "SQL", "label": "Count", "sqlExpression": "SUM(transactions)"}, false]]}], "form_data":
+  {"datasource": "7__table", "viz_type": "table", "adhoc_filters": [], "row_limit":
+  1000, "query_mode": "aggregate", "groupby": ["txn_type"], "metrics": [{"expressionType":
+  "SQL", "label": "Count", "sqlExpression": "SUM(transactions)"}, {"expressionType":
+  "SQL", "label": "Amount ($)", "sqlExpression": "CAST(SUM(amount_cents) AS DECIMAL(38,
+  2)) / 100"}], "timeseries_limit_metric": {"expressionType": "SQL", "label": "Count",
+  "sqlExpression": "SUM(transactions)"}, "order_desc": true, "table_timestamp_format":
+  "%Y-%m-%d", "allow_render_html": false, "include_search": false, "show_cell_bars":
+  false, "column_config": {"Count": {"d3NumberFormat": ",d"}, "Amount ($)": {"d3NumberFormat":
+  "$,.2f"}}}, "result_format": "json", "result_type": "full"}'
+cache_timeout: null
+uuid: 7f880529-8f84-4bc3-af9f-97065f8d1589
+version: 1.0.0
+dataset_uuid: ce0c8924-52fd-4326-891a-911ac762886d
