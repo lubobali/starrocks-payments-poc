@@ -163,7 +163,7 @@ everyone's queries (an agent saw root's). `authorization_enable_query_profile_ac
   "Access denied ... SELECT privilege(s) on TABLE fact_transactions", but the plugin's `assembleAudit()`
   does not write `errorMessage` ([source](https://github.com/StarRocks/fe-plugins-auditloader/blob/main/src/main/java/com/starrocks/plugin/audit/AuditLoaderPlugin.java)).
   So "access denied" looks like any other `INTERNAL_ERR`; the watcher reads the statement text instead.
-  Not a security bug: reported upstream in plain words is an owner step.
+  Not a security bug: reported upstream on Dec 7 ([fe-plugins-auditloader#37](https://github.com/StarRocks/fe-plugins-auditloader/issues/37)).
 - **Who acted, on the AI path:** a gateway call logs `user = pp_mcp_gateway` and
   `authorizedUser = 'agent_xxxx'@'%'` (after `EXECUTE AS`). Rules group by `authorizedUser`.
 - **Log forgery tested, not possible:** a string literal holding `","user":"root","x":"` was logged as
