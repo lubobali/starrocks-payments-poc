@@ -1,6 +1,7 @@
 # Superset for PennyPerfect (card 9.3). The lean image has no database drivers: add the StarRocks
-# client (docs.starrocks.io: Apache Superset). Pinned by tag and digest, pulled from Docker Hub
-# directly (not the Scarf gateway). Both versions are reviewed changes.
+# client (docs.starrocks.io: Apache Superset). The image is pinned by tag and digest, pulled from
+# Docker Hub directly (not the Scarf gateway); the client by version only (a hash pin is for
+# production). Both versions are reviewed changes.
 FROM apache/superset:6.1.0@sha256:16b50bbef6648912a79e3293d418fefa743ce555d36c5af6b85d859119ed7f88
 
 USER root
