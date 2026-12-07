@@ -7,7 +7,13 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-PAGES = ["README.md", "docs/README.md", "docs/development.md", "docs/cost-estimate.md"]
+PAGES = [
+    "README.md",
+    "docs/README.md",
+    "docs/development.md",
+    "docs/cost-estimate.md",
+    "docs/product-feedback.md",
+]
 LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 
 

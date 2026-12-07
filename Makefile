@@ -1,5 +1,5 @@
 # PennyPerfect StarRocks: local stand-in for the customer's own cloud account.
-.PHONY: up down status sql lockdown version data-sample data-day schema security security-test load load-append data-history stream-start stream stream-check freshness money-check report statements reconcile threat-model tools-check eval eval-sweep ai-log-start ai-log-check ask demo recheck-numbers attacks attack-restore load-test watch watch-list watch-close watch-test watch-demo health health-test report-time
+.PHONY: up down status sql lockdown version data-sample data-day schema security security-test load load-append data-history stream-start stream stream-check freshness money-check report statements reconcile threat-model tools-check eval eval-sweep ai-log-start ai-log-check ask demo recheck-numbers attacks attack-restore load-test watch watch-list watch-close watch-test watch-demo health health-test report-time feedback-repro
 
 up:        ## start StarRocks (first start also locks it down) and wait until FE and BE are alive
 	scripts/up.sh
@@ -135,6 +135,9 @@ watch-list:   ## open security alerts, high first (what the weekly health check 
 
 watch-close:  ## close an alert as the reviewer: make watch-close KEY='R4|agent_0054|2026-12-06' REASON='...' [VERDICT=benign]
 	uv run python -m watcher close --key "$(KEY)" --reason "$(REASON)" $(if $(VERDICT),--verdict $(VERDICT))
+
+feedback-repro: ## the product feedback (card 8.1): an MV behind its table while information_schema reads healthy; scratch DB, dropped
+	uv run python scripts/repro_mv_staleness.py
 
 health:       ## weekly account health check: one page in docs/health/, one recommendation, no data values (card 7.1). ARGS=--write-baseline
 	uv run python -m health $(ARGS)
