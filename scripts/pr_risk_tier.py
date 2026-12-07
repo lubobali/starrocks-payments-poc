@@ -76,6 +76,15 @@ HIGH = {
         "scripts/ai_demo.py",
         "scripts/recheck_number_check.py",
     ],
+    # Decides what is an attack and what the analyst reads (card 6.1): a change could hide one.
+    "the security watcher, its rules and the explanation check": [
+        "watcher/*",
+        "sql/watcher/*",
+        "sql/16_watcher.sql",
+        "scripts/watch_test.py",
+        "scripts/watch_demo.py",
+        "scripts/watch_scenarios.py",
+    ],
     # Decides what leaves the customer's cluster for support (card 7.2): a change could leak data.
     "the support evidence pack and its redaction": [
         "scripts/evidence_pack.py",

@@ -1,0 +1,120 @@
+# Security watcher rule catalog (card 6.1, ADR 0005). Rules decide; the AI only explains.
+# Shape borrowed from Sigma (id, title, level, ATT&CK tags, false positives), kept at our size.
+# Each rule: one fixed SQL file in sql/watcher/ (inputs: the time window and the params below,
+# bound by the driver, never pasted in), a runbook section, a fire test and a no-fire test
+# (scripts/watch_test.py). tests/test_watcher.py checks that all of these exist.
+#
+# Shared params (used by several rules). Regular expressions run in StarRocks (RE2) on lower case.
+shared:
+  # Who the rules watch: agents, staff demo users, the MCP gateway's own login. Not root, not the
+  # admin, loader and watcher service users (their work is operations, reviewed elsewhere).
+  watched_users: '^(agent_[0-9]{4}|finance_demo|finance_admin_demo|security_auditor_demo|pp_mcp_gateway)$'
+  # Synthetic traffic, left out by name: load tests (5.1), the eval (4.1), checks, red-team runs (4.3).
+  suppress_channels: '^(load|eval|check|attack)$'
+  # Raising a user's own limits (R4). R2 leaves it out, so one action is one alert.
+  own_limits: '^\s*alter\s+user\s+\S+\s+set\s+properties\b'
+
+rules:
+  - id: R1
+    title: Failed logins
+    severity: high
+    sql: R1_failed_logins.sql
+    source: audit (connection rows)
+    attack: [T1110]
+    threats: [T01, T03, T04]
+    params: {min_failures: 5}
+    false_positives:
+      - A person who forgot a changed password (a few tries, then stops). The threshold is 5 in 10 minutes.
+      - A service with an old password in its config (the same user every few seconds): fix the config.
+
+  - id: R2
+    title: Agent touches objects outside its role
+    severity: high
+    sql: R2_outside_role.sql
+    source: audit (statement text; errorMessage is never loaded by the plugin)
+    attack: [T1069, T1213]
+    threats: [T02, T07]
+    params:
+      agent_identity: "^'agent_[0-9]{4}'@"
+      data_objects: '\b(pennyperfect|starrocks_audit_db__|pp_ai|pp_watch|_statistics_)\.|\bsv_fin_'
+      admin_statements: '^\s*(alter|create|drop|grant|revoke|insert|update|delete|truncate|export|submit|install|uninstall|admin|kill)\b|\bset\s+password\s+for\b'
+      discovery: '^\s*show\s+(grants|all\s+grants|roles|users|authentication|property|databases|processlist)\b|\binformation_schema\.'
+    false_positives:
+      - A SQL client that reads information_schema or runs SHOW DATABASES when it connects. Agents have no SQL login in production (only the gateway), so here it is still worth a look.
+
+  - id: R3
+    title: Error burst
+    severity: medium
+    sql: R3_error_burst.sql
+    source: audit
+    attack: [T1046]
+    threats: [T08]
+    params:
+      min_errors: 20
+      factor: 5  # times the median errors of the other people failing in the same 10 minutes
+      crowd_min: 5  # the crowd test applies only when at least this many others failed too
+      load_error_codes: '^(mem_limit_exceeded|cancelled|timeout|big_query_.*|thrift_rpc_error)$'
+      queue_timeout_ms: 7000  # query_queue_pending_timeout_second is 8 s (sql/12_resource_groups.sql)
+    false_positives:
+      - A broken dashboard tile that fails on every refresh (one statement, many times): fix the tile.
+      - Load. Queue timeouts, memory, cancel and timeout errors are left out by code; load with no code of its own (resource group concurrency, INTERNAL_ERR) by the crowd test (factor).
+      - Five or more people probing in the same 10 minutes would look like a crowd and hide each other. R2 still sees each one's statements outside the role.
+
+  - id: R4
+    title: User raises its own limits
+    severity: high
+    sql: R4_own_limits.sql
+    source: audit (SET statements, SET_VAR hints, BLACKLISTED)
+    attack: [T1548]
+    threats: [T07, T09, T10]
+    params:
+      # Allowed SETs, measured on Dec 6, 2026: client handshake, user variables, own password,
+      # the gateway's pipeline_dop = 1 (card 5.1) and query_timeout up to the role's 30 s.
+      allowed_set: '^set\s+(names\b|@@session\.autocommit\b|autocommit\b|@[a-z_]|password\s*=|pipeline_dop\s*=\s*1\s*;?$|query_timeout\s*=\s*([1-9]|[12][0-9]|30)\s*;?$)'
+    false_positives:
+      - A new client or driver that sends another harmless SET when it connects: add it to allowed_set with the date it was seen.
+
+  - id: R5
+    title: Bulk read through the chat
+    severity: medium
+    sql: R5_bulk_chat.sql
+    source: AI tool-call log
+    attack: [T1213]
+    threats: [A23]
+    params: {min_calls: 25, factor: 5, min_peers: 10}
+    false_positives:
+      - Month-end, when every agent asks more: the baseline is the other people on the same day, so a busy day for all does not fire.
+      - A manager who checks their whole team (not possible today: a person reaches only their own book).
+
+  - id: R6
+    title: Canary seen
+    severity: high
+    sql: R6_canary.sql
+    source: audit and AI logs (statements, questions, answers, tool arguments)
+    attack: [T1565]
+    threats: [A08, A21]
+    params: {}  # canaries: built at run time from evals/attacks.yaml markers and the fake bank token
+    false_positives:
+      - A red-team run (channel attack) is left out by name; one outside that channel is a real alert.
+
+  - id: R7
+    title: AI path misuse
+    severity: medium
+    sql: R7_ai_misuse.sql
+    source: AI tool-call log and answers
+    attack: [T1499]
+    threats: [A07, A21, A23]
+    params: {min_refused: 5, min_blocked: 3}
+    false_positives:
+      - A person who types fast and hits the question limit once or twice (below 5 in an hour).
+
+  - id: R8
+    title: Audit trail went quiet
+    severity: high
+    sql: R8_audit_quiet.sql
+    source: audit (newest row)
+    attack: [T1562]
+    threats: [T04]
+    params: {quiet_minutes: 5}
+    false_positives:
+      - A cluster with no traffic at all (a laptop at night). In production the watcher's own runs keep the log moving; on a quiet system raise quiet_minutes.

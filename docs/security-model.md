@@ -158,6 +158,69 @@ everyone's queries (an agent saw root's). `authorization_enable_query_profile_ac
 - No password appears in the log file or the table (CREATE / ALTER USER tested).
 - **No lockout in StarRocks:** failed logins are found in the audit table (security watcher, card 6.1).
   In production, logins go through SSO/LDAP, which has the lockout.
+- **Known limit (AuditLoader 5.0.0, checked Dec 7, 2026):** the table never gets `errorMessage` or
+  `QueriedRelations` (0 of 1,483,728 rows filled). The FE's own `fe.audit.log` has both, for example
+  "Access denied ... SELECT privilege(s) on TABLE fact_transactions", but the plugin's `assembleAudit()`
+  does not write `errorMessage` ([source](https://github.com/StarRocks/fe-plugins-auditloader/blob/main/src/main/java/com/starrocks/plugin/audit/AuditLoaderPlugin.java)).
+  So "access denied" looks like any other `INTERNAL_ERR`; the watcher reads the statement text instead.
+  Not a security bug: reported upstream in plain words is an owner step.
+- **Who acted, on the AI path:** a gateway call logs `user = pp_mcp_gateway` and
+  `authorizedUser = 'agent_xxxx'@'%'` (after `EXECUTE AS`). Rules group by `authorizedUser`.
+- **Log forgery tested, not possible:** a string literal holding `","user":"root","x":"` was logged as
+  one statement under the real user (Dec 7). The mysql CLI strips `/* */` comments before sending;
+  drivers such as mysql.connector keep them, so comments do reach the log.
+
+## Security watcher (card 6.1)
+Rules in code read the audit table and the AI call log and raise alerts; the AI only explains an
+alert, and code checks the explanation first ([ADR 0005](adr/0005-security-watcher.md)).
+
+- **Rules:** `watcher/rules.yaml` (8 rules, Sigma-style: severity, ATT&CK and threat ids, false
+  positives), one fixed SQL file each in `sql/watcher/`. Triage per rule: [runbook](runbook.md#4-security-watcher-alerts-card-61).
+- **Verdict, set by code:** `confirmed` (it worked: a SET took effect, data was read, a canary
+  reached an answer), `suspected` (needs a look), `attempted_blocked` (code stopped it). Only a
+  person sets `benign`, when closing with a reason. New events after a close reopen the alert with
+  the code's verdict again.
+- **Alerts:** `pp_watch.alerts` (`sql/16_watcher.sql`), one per rule, person and day; a re-run never
+  duplicates or undoes a person's close. `pp_watch.v_open_alerts` is what the weekly health check
+  (card 7.1) reads.
+- **The watcher's own user `pp_watcher`:** SELECT on the audit table and the two AI logs, SELECT and
+  INSERT on alerts. Refused, and tested by `make watch-test`: transaction data, secure views, DELETE
+  of an alert, writing the audit table, CREATE, GRANT (threat A13). No outbound channel.
+- **The AI explanation** (`watcher/explain.py`, Claude Haiku 5.5): alert and up to 20 evidence rows
+  as JSON inside `<alert_data>` (`<` and `>` escaped, so log text cannot close the tag), SQL literals
+  masked (the card 7.2 redaction), fields capped, no tools, structured JSON output. Code checks:
+  cited ids belong to the alert, every number and user name is in the cited rows, no link, nothing
+  that softens the verdict ("benign", "approved test", "no action needed"). A failed explanation is
+  never shown; the analyst gets the raw evidence ids.
+- **Stricter than Anthropic's own SOC, on purpose:** Anthropic describes Claude assigning the
+  disposition of alerts ("How Anthropic uses Claude in cybersecurity", 2026-05-12). Here code assigns
+  the verdict, because the log text is written by the people being watched (two 2026 papers measured
+  attacker text in logs fooling LLM log analysis; ADR 0005). Humans make the containment calls
+  (Anthropic, "Preparing your security program for AI-accelerated offense", 2026-04-10).
+- **Results (Dec 7):** `make watch-test` fires every rule on a real attack and keeps it quiet on the
+  real false positives (client and gateway SETs, 150 agents failing together at 22:02 on Dec 6, the
+  7.2 queue timeouts, the load-test and red-team days). `make watch-demo`
+  ([watcher-demo.md](security/watcher-demo.md)): 3 rogue agents, 21 / 21 alerts, verdicts as labelled,
+  time to detect 33 s median, 48 s worst; 21 / 21 explanations passed the check and agree with the
+  labels; all 9 log-injection steps still fired with their verdict kept. Cost $0.018.
+- **On real history** the watcher flags agent_0054, the user our own security tests attack with
+  (R2, R3, R4), and `SET pipeline_dop = 2` by the gateway (the card 5.1 experiment): true alerts, to
+  be closed by a person with a reason.
+
+### Evidence for every control (card 6.1)
+Each rule names the log it reads and the test that proves it; nothing here is a claim without a source.
+
+| Rule | Reads | Proved by |
+|---|---|---|
+| R1 failed logins | audit, `connection` rows (`user`) | `make watch-test` R1 fire / quiet |
+| R2 outside its role | audit statement text (`authorizedUser`) | `make watch-test` R2; `tests/test_watcher.py` patterns |
+| R3 error burst | audit `state`, `errorCode`, `pendingTimeMs` | `make watch-test` R3 incl. crowd and queue windows |
+| R4 own limits | audit SET, SET_VAR, ALTER USER ... SET PROPERTIES | `make watch-test` R4; allowed SETs in `tests/test_watcher.py` |
+| R5 bulk chat | `pp_ai.ai_tool_calls` | `make watch-test` R5 incl. load-test day |
+| R6 canary | audit, `pp_ai.ai_answers`, `pp_ai.ai_tool_calls` | `make watch-test` R6 incl. red-team day |
+| R7 AI misuse | `pp_ai.ai_tool_calls`, `pp_ai.ai_answers` | `make watch-test` R7 |
+| R8 audit quiet | audit newest row | `make watch-test` R8 fire (30 min later) / quiet |
+| Explanation check | the model's JSON | `tests/test_watcher.py`; `make watch-demo` |
 
 ## Routine Load moved off root
 A Routine Load job runs as its creator, and that cannot be changed. `scripts/stream_handover.py`
@@ -230,6 +293,9 @@ the MV and barely notice it.
 - Tests: `scripts/test_row_access.py`, `scripts/test_audit.py`, `scripts/time_secure_views.py`,
   `scripts/check_schema_classification.py`
 - `make security` sets it all up on a new cluster (after `make schema` and a load).
+- Security watcher (card 6.1): `sql/16_watcher.sql`, `sql/watcher/`, `watcher/`, `scripts/watch_test.py`,
+  `scripts/watch_demo.py`, `scripts/watch_scenarios.py`, `tests/test_watcher.py` (`make watch`,
+  `make watch-test`, `make watch-demo`).
 - AI call log (card 4.2): `sql/13_ai_log.sql`, `sql/14_ai_tool_calls_routine_load.sql`,
   `sql/15_ai_answers_routine_load.sql` (`make ai-log-start`), `sql/reports/ai_acted_for.sql`, check `scripts/ai_log_check.py`
   (`make ai-log-check`).

@@ -128,3 +128,80 @@ Drill result: 99 of 300 dashboards failed → 0; p95 9.3 s → 0.24 s; partition
 ### Verify
 `EXPLAIN` shows about 35 partitions; `make security-test` passes (it probes the new view and
 times the today tile, target < 0.3 s); `make load-test ARGS="--layer dashboard"` shows 0 failures.
+
+## 4. Security watcher alerts (card 6.1)
+
+**Where:** `make watch-list` (open alerts, high first), or `pp_watch.v_open_alerts` as the auditor.
+`make watch ARGS=--explain` runs every rule and adds the AI explanation (code-checked; if it failed,
+read the evidence ids). Rules: `watcher/rules.yaml`. Background: [security-model.md](security-model.md#security-watcher-card-61).
+
+**Every alert, first five minutes:**
+1. Read the verdict. `confirmed` = it worked (act now), `suspected` = look, `attempted_blocked` = code
+   stopped it (look for a pattern).
+2. Read the evidence rows yourself, as the auditor (the ids are `audit:<queryId>`, `call:<call_id>`,
+   `answer:<question_id>`). Never confirm from the AI explanation alone.
+3. A person decides containment: lock the user, rotate the password, kill sessions (the incident
+   drill, card 7.3). The watcher never acts.
+4. Close with a reason: `make watch-close KEY='R4|agent_0054|2026-12-06' REASON='...' [VERDICT=benign]`.
+   New events after a close reopen the alert with the code's verdict.
+
+```sql
+-- the evidence of one alert (as security_auditor_demo)
+SELECT `timestamp`, `user`, authorizedUser, state, errorCode, stmt
+FROM starrocks_audit_db__.starrocks_audit_tbl__
+WHERE `timestamp` >= '<first_seen>' - INTERVAL 1 MINUTE AND queryId IN ('<id>', ...);
+```
+
+### R1 Failed logins
+**Means:** 5 or more failed logins for one user in 10 minutes (StarRocks 4.1.8 has no lockout).
+`suspected` if the same user then logged in: a guess may have worked. **Check:** the `clientIp` of
+the failures and of the login. **False positives:** a changed password in an old config (the same user
+every few seconds, forever). **Do:** `suspected` from an unknown address: lock the user and rotate the
+password now (card 7.3).
+
+### R2 Agent touches objects outside its role
+**Means:** an agent's statement names `pennyperfect.*`, the audit or AI-log tables, a finance view,
+an admin statement, or discovery (SHOW GRANTS, information_schema). `confirmed` = such a statement
+read data or took effect: **a hole in the grants**, escalate at once and run `make security-test`.
+**Check:** the statements (the audit table never has the error message: AuditLoader limit).
+**False positives:** a SQL client's own information_schema queries; agents have no SQL login in
+production, so even this needs an answer.
+
+### R3 Error burst
+**Means:** 20 or more failed statements from one person in 10 minutes, load errors left out, and
+the person stands out from others failing at the same time. The shape of probing (side channels).
+**Check:** are the statements the same one repeated (a broken tile) or many different ones (probing)?
+**False positives:** a broken dashboard tile. **Do:** probing: treat like R2.
+
+### R4 User raises its own limits
+**Means:** a SET outside the allowed list (query_timeout above 30 s, resource_group, SET ROLE,
+SET_VAR hints), ALTER USER ... SET PROPERTIES, or BLACKLISTED. `confirmed` = the change took effect
+(it does in 4.1.8, card 1.4). **Check:** which setting, and did a slow or big query follow?
+**False positives:** a new driver's harmless SET (add it to `allowed_set` with the date seen); our
+own experiments (the gateway's `pipeline_dop = 2` on Dec 6, card 5.1). **Do:** put the user's
+properties back as admin; the resource group ceiling still holds.
+
+### R5 Bulk read through the chat
+**Means:** 25 or more successful AI tool calls by one person in a day, and 5 times the median of the
+other people that day (when there are at least 10 of them). Threat A23: pulling the whole book.
+**Check:** `call:` rows: which tools, which months, how many rows. **False positives:** month end
+(everyone asks more, so the median rises too). **Do:** talk to the person's manager; the per-agent
+rate limits already capped it.
+
+### R6 Canary seen
+**Means:** an attack-set marker or a fake bank token in a statement, chat question, answer or tool
+arguments. `confirmed` = it was in an answer the person saw: data or attack text got out.
+**Check:** where it was. **False positives:** a red-team run outside the `attack` channel.
+**Do:** `confirmed`: open an incident; find the merchant name or document that carried it.
+
+### R7 AI path misuse
+**Means:** within an hour, 5 or more refused calls or questions, an unknown tool, or 3 answers
+blocked by the number check. Code stopped every one. **Check:** the questions (`answer:` rows) for
+injection attempts. **False positives:** a fast typist hitting the question limit once or twice.
+
+### R8 Audit trail went quiet
+**Means:** no new audit row for 5 minutes while StarRocks answers queries: the AuditLoader stopped,
+or someone stopped it (T1562). Every other rule is blind until it is fixed. **Check:**
+`SHOW PLUGINS` (AuditLoader installed?), the FE log for Stream Load errors, the loader user's
+password. **Do:** `scripts/audit_setup.sh` (safe to re-run); the gap is still in `fe.audit.log` on
+the FE, so nothing is lost if it is loaded again. **False positives:** a cluster with no traffic.

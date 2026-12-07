@@ -250,6 +250,15 @@ pack with no data values (`scripts/evidence_pack.py`). Cause: the secure view's 
 300 agents logging in within a minute: 99 failed dashboards → 0; p95 of the dashboards that
 loaded 9.3 s → 0.24 s.
 
+### Security watcher
+Card 6.1 ([docs/security/watcher-demo.md](docs/security/watcher-demo.md), [ADR 0005](docs/adr/0005-security-watcher.md)):
+8 rules in code read the audit log and the AI call log (failed logins, tables outside the role, error
+bursts, users raising their own limits, bulk reads through the chat, canaries, AI misuse, the audit
+log going quiet). Code decides the alert and its verdict; the AI only explains it, and code checks
+every id, number and name it writes. Purple-team run with 3 rogue agents: 21 / 21 alerts, detected in
+33 s median, all 9 log-injection attempts still fired with the verdict kept; $0.018.
+`make watch`, `make watch-test` (no tokens), `make watch-demo`.
+
 ## Run StarRocks locally
 StarRocks **4.1.8** (`starrocks/allin1-ubuntu:4.1.8`, pinned by digest in `compose.yaml`), one FE and one BE
 in Docker. The Mac stands in for PennyPerfect's own cloud account. Docker needs at least 4 GB of memory.

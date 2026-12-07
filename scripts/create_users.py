@@ -13,6 +13,8 @@
   agent who asked and nothing else. The audit log records both names (tested on 4.1.8).
 - pp_audit_loader (INSERT on the audit table, used by the AuditLoader plugin) and
   security_auditor_demo (pp_auditor: SELECT on the audit table only). Run sql/09_audit.sql first.
+- pp_watcher (card 6.1): reads the audit table and the AI call log, writes pp_watch.alerts only
+  (sql/16_watcher.sql).
 - Random passwords go only to .secrets/db_users.env (git-ignored, mode 600) as PW_<user>=...
   A user that exists and already has a password there keeps it.
 - SQL with passwords goes to the mysql client on stdin, never on a command line.
@@ -41,6 +43,7 @@ STAFF = {
     "pp_mcp_gateway": None,  # no role: IMPERSONATE on agent users only
     "pp_audit_loader": "pp_audit_loader",  # the AuditLoader plugin (scripts/audit_setup.sh)
     "security_auditor_demo": "pp_auditor",  # reads the audit table, nothing else
+    "pp_watcher": "pp_watcher",  # the security watcher (card 6.1): reads logs, writes alerts
 }
 AGENT_PROPS = '"max_user_connections" = "10", "session.query_timeout" = "30"'
 NAME = re.compile(r"^[a-z][a-z0-9_]{2,63}$")

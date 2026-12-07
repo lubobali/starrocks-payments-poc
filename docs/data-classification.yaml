@@ -124,6 +124,55 @@ tables:
       residual_cents: confidential
       commission_cents: confidential
 
+  alerts:
+    database: pp_watch
+    description: Security watcher alerts (card 6.1) - rule, verdict, the person, evidence ids that
+      point into the audit table and the AI logs, a code-made detail and the AI explanation (checked
+      by code). Names people and describes what they did, so Confidential. Read by pp_auditor and
+      the watcher only.
+    retention: 18 months (like the audit table it points into)
+    columns:
+      alert_key: confidential
+      rule_id: internal
+      title: internal
+      severity: internal
+      verdict: confidential
+      subject: confidential
+      first_seen: internal
+      last_seen: internal
+      event_count: internal
+      evidence_ids: confidential
+      detail: confidential
+      status: internal
+      closed_by: confidential
+      closed_reason: confidential
+      closed_at: internal
+      explanation: confidential
+      explanation_check: internal
+      explained_by: internal
+      explain_cost_usd: internal
+      raised_at: internal
+      updated_at: internal
+
+  v_open_alerts:
+    database: pp_watch
+    description: View of the open alerts, high first (card 6.1); what the weekly health check (7.1)
+      reads. Same classes as the alerts table.
+    retention: none (a view)
+    columns:
+      rule_id: internal
+      title: internal
+      severity: internal
+      verdict: confidential
+      subject: confidential
+      first_seen: internal
+      last_seen: internal
+      event_count: internal
+      explanation: confidential
+      explanation_check: internal
+      raised_at: internal
+      seconds_to_detect: internal
+
   ai_tool_calls:
     database: pp_ai
     description: Our MCP server's log of every AI tool call (4.2), two identities - the person the

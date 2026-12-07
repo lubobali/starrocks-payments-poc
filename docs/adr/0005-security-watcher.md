@@ -1,6 +1,6 @@
 # ADR 0005: Security watcher: rules detect, the AI only explains
 
-- **Status:** accepted
+- **Status:** accepted; built in card 6.1 (Dec 7, 2026)
 - **Date:** 2026-12-05
 - **Cards:** 4.0 (research), builds in 6.1
 - **Evidence:** [ai-security-research.md](../ai-security-research.md) Q5
@@ -37,3 +37,13 @@ the measured gains are for analysts helped by an agent.
 - A missed attack means a missing rule, which is fixed with a test. The AI can make an alert unclear,
   never make it disappear.
 - Threat-model rows T04, A12, A13 and A21 point here.
+
+## Built (card 6.1, Dec 7, 2026)
+- 8 rules (`watcher/rules.yaml`, `sql/watcher/`); verdicts set by code: confirmed, suspected,
+  attempted_blocked; `benign` only by a person closing with a reason.
+- What real logs taught the rules: the AuditLoader never loads `errorMessage` (match the statement);
+  the AI path's person is `authorizedUser`; load must not look like probing (queue timeouts by
+  `pendingTimeMs`, concurrency errors by the crowd test); clients send harmless SETs (allow-list).
+- The explanation check blocked quoted attacker words ("approved test", "benign") in the first demo
+  run; the prompt now says to name such text only as "instructions aimed at the reviewer".
+- Results: `docs/security/watcher-demo.md`; triage: `docs/runbook.md` section 4.

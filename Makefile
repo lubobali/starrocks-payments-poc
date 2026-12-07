@@ -123,3 +123,18 @@ attack-restore: ## put the attack run's planted merchant names back from the sou
 
 load-test:    ## 300 agents at once on live data, stub model, no tokens (card 5.1). ARGS="--shape burst" etc.
 	uv run python scripts/load_test.py $(ARGS)
+
+watch:        ## security watcher: every rule over the last 24 h, alerts into pp_watch.alerts (card 6.1). ARGS="--explain" adds AI explanations
+	uv run python -m watcher run $(ARGS)
+
+watch-list:   ## open security alerts, high first (what the weekly health check reads)
+	uv run python -m watcher list
+
+watch-close:  ## close an alert as the reviewer: make watch-close KEY='R4|agent_0054|2026-12-06' REASON='...' [VERDICT=benign]
+	uv run python -m watcher close --key "$(KEY)" --reason "$(REASON)" $(if $(VERDICT),--verdict $(VERDICT))
+
+watch-test:   ## each watcher rule fires on a real attack and stays quiet on real normal traffic; store; privileges (no API cost)
+	uv run python scripts/watch_test.py
+
+watch-demo:   ## purple-team exercise: rogue agents, alerts, AI explanations checked, time to detect (~$0.02). ARGS=--write-doc
+	uv run python scripts/watch_demo.py $(ARGS)
