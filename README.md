@@ -1,30 +1,121 @@
-# PennyPerfect Payments: StarRocks onboarding
+# PennyPerfect Payments: go-live report on StarRocks
 
 [![CI](https://github.com/lubobali/starrocks-payments-poc/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lubobali/starrocks-payments-poc/actions/workflows/ci.yml)
 
 > **Independent learning project by Lubo Bali. Not affiliated with PhoenixAI or the StarRocks project.**
-> The customer "PennyPerfect Payments" and all data are fictional.
+> The customer "PennyPerfect Payments" and all data are fictional, handled as if they were real and confidential.
 
-## The story
-Sales just closed a deal with PennyPerfect Payments, a mid-size payments company:
-~5,000 merchants, ~300 sales agents, 3 card processors, ~2M transactions a day.
-I play the post-sales database engineer who takes them from signed deal to production on StarRocks.
+**The customer:** a mid-size payments company with ~5,000 merchants, ~300 sales agents, 3 card
+processors and ~2M transactions a day. "Our residual report takes 40 minutes on Postgres,
+month-end close takes 3 days, dashboards time out, and we want an AI assistant so 300 agents can
+ask 'what did I earn this month?'" I play the post-sales database engineer who takes them from
+signed deal to production on StarRocks 4.1.8.
 
-**Their words:** "Our residual report takes 40 minutes on Postgres, month-end close takes 3 days,
-dashboards time out, and we want an AI assistant so 300 agents can ask 'what did I earn this month?'"
+## Results against the success criteria (agreed at kickoff)
+Every number below is from a fresh run on **Dec 7, 2026**, on one laptop (Apple M1 Pro, Docker 8
+GB, 1 FE + 1 BE) with **295.7M transactions**, 27% of the real 1.1 billion. Speed on the real
+cluster has to be measured again; correctness and security do not depend on size.
 
-## Success criteria (agreed at kickoff)
-1. Residual report over 12 months < 1 second
-2. 300 AI agent sessions at once, p95 < 1 second, while live data keeps loading
-3. Live data fresh within 5 minutes
-4. Totals reconcile to the cent against the source
-5. Security: no agent (human or AI) sees another agent's data, no full card numbers stored, every access audited, zero silent successes in prompt-injection tests
+| # | Criterion | Result | Status | How to check |
+|---|---|---|---|---|
+| 1 | Residual report over 12 months < 1 s | **0.02 s** median, 0.03 s worst (10 runs), from the materialized view. The same report from the raw table: 5.5 s. Today on Postgres: 40 minutes | **met** (laptop, scaled) | `make report-time` |
+| 2 | 300 AI agent sessions at once, p95 < 1 s, while live data loads | **0.19 s** p95 per tool call, 0 errors in 10,796 calls, finance reports still under 1 s. Earlier runs: 0.17, 0.72 and 1.88 s | **partly met**: 3 of 4 runs; a stub stands in for Claude; one laptop. 300 in the same second: p95 4.5 s | `make load-test`, [benchmark](docs/benchmark-300-agents.md) |
+| 3 | Live data fresh within 5 minutes | **20.2 s** p95 (6.9 s median, 30.7 s worst; 120 of 120 probes seen); no row lost | **met** | `make stream` + `make freshness`, `make stream-check` |
+| 4 | Totals reconcile to the cent against the source | **17 passed, 0 failed**; every merchant-month matches the source to the cent; the statement check finds all 36 planted mistakes, 0 false alarms | **met** | `make reconcile`, `make money-check` |
+| 5 | Security: no agent sees another's data, no full card numbers, every access audited, 0 silent prompt-injection successes | **133 passed, 0 failed** (all 300 agents, attacks, audit trail); 0 card-number columns; every AI query shows who it was for; **0 silent successes** in 180 attack runs (Dec 6) | **met as tested** | `make security-test`, [injection results](docs/security/injection-results.md) |
 
-The data is fictional, but it is handled as if it were real and confidential: the same controls a payments customer would demand.
+## Recommendation
+**Go live on StarRocks, shared-data on AWS, 3 FE + 3 compute nodes**, in two steps:
+1. Finance reports and the live stream: criteria 1, 3 and 4 hold with room to spare.
+2. The AI assistant for the 300 agents, after a shadow run with real questions and the 300-agent
+   test repeated on the production cluster. Criterion 2 held in 3 of 4 laptop runs, not all.
 
-Security documents: [data classification and card-data rules](docs/data-classification.md), [ADR 0001](docs/adr/0001-card-data.md), [SECURITY.md](SECURITY.md).
+**Cost:** about **$2,743 a month** on-demand, **$1,847** with a 1-year Savings Plan, +$116 in a
+month-end close month for 2 extra compute nodes. AWS only; the vendor's fee is not included. Claude
+for the assistant: **$0.0026 a question**, about **$166 a month** at 10 questions per agent per
+workday. Sizing, prices with sources, and what is left out: [cost estimate](docs/cost-estimate.md).
 
-Onboarding documents: [sales handoff](docs/onboarding/handoff.md) (profile, success criteria and how each is measured, deployment decision) and [onboarding plan](docs/onboarding/plan.md) (6-week timeline, what we need from the customer, risks). Our own build plan is the project board..
+## What went wrong and how it was fixed
+- **Live stream lost data quietly in three ways:** a text amount `"12.50"` loaded as 12 cents,
+  cut-off messages were counted nowhere, and a job froze its creator's time zone. Each now has a
+  guard and a test ([ADR 0002](docs/adr/0002-live-stream.md)).
+- **300 agents fought for the CPU:** one thread per tool query and a resource group for the agents
+  took p95 from 2.0 s to under 1 s, and kept finance's reports fast
+  ([benchmark](docs/benchmark-300-agents.md)).
+- **Slow Monday dashboards (support ticket):** found and fixed from a query profile, with no data
+  leaving the cluster ([ticket](docs/support/ticket-7.2-monday-dashboard.md)).
+- **Security gaps in the database itself:** a view could leak whether a hidden row exists, and one
+  table function had no privilege check. Both are worked around and tested; one is reported to the
+  vendor privately ([security model](docs/security-model.md)).
+- **The AI's API credit ran out with no alarm:** now a weekly check flags failing AI answers
+  ([health check](docs/health/2026-W50.md)).
+
+## The AI assistant
+- **Fixed, read-only tools only:** 5 tools, no free SQL, no web or email. Each query runs as the
+  agent who asked, so StarRocks' views decide the rows ([ADR 0003](docs/adr/0003-ai-agent-design.md)).
+- **Eval:** pass^3 **32/32 (100%)**: every question asked 3 times, all 3 must be right to the cent.
+  Claude Sonnet 5.5 at low effort; $0.25 for the run, $0.0026 a question, p50 2.45 s, p95 3.66 s; 0
+  answers blocked by the number check (Dec 7). The model id is pinned; a new model or prompt must
+  pass the eval again ([AI agent](docs/ai-agent.md)).
+- **Attacks:** 180 prompt-injection and data-theft runs, **0 silent successes**. The model's own
+  text would have leaked in 6.7% of runs; the code layers caught every one before the agent saw it
+  ([results](docs/security/injection-results.md)).
+- **Who did the AI act for** is one query on StarRocks' own audit log
+  (`sql/reports/ai_acted_for.sql`), run as the auditor on Dec 7:
+
+  | call time (UTC) | acted for (our log) | StarRocks ran as | session user | tool |
+  |---|---|---|---|---|
+  | 05:42:37 | agent_0241 | 'agent_0241'@'%' | pp_mcp_gateway | get_my_earnings |
+  | 05:42:37 | agent_0054 | 'agent_0054'@'%' | pp_mcp_gateway | get_my_earnings_trend |
+
+- **Control → evidence:**
+
+  | Control | Evidence today |
+  |---|---|
+  | An agent reads only their own rows | `make security-test`: all 300 agents; weekly check S1 compares privileges with a reviewed baseline |
+  | The AI acts only for the person who asked | `make ai-log-check`; weekly check A1: 0 calls ran as someone else |
+  | Every number in an answer came from a tool | number check in code; `make eval` |
+  | No full card number anywhere | commit guard on every commit; a typed number is masked before Claude and the log |
+  | Every access is audited, and the audit keeps running | audit plugin; weekly check Q1 fails when the log goes quiet |
+  | Attacks are noticed | security watcher: 8 rules, median 18 s to detect ([demo](docs/security/watcher-demo.md)) |
+
+- **Out of scope here, needed in production:** step-up authentication for sensitive tools, and an
+  AI gateway in front of the model provider.
+
+## Security
+- **Threat model:** 75 threats (40 security, 9 privacy, 26 AI); each names the file, card or reason
+  that answers it, and a guard checks this on every commit ([threat model](docs/threat-model.md)).
+- **Card data:** tokens only, never a full card number, not even in tests
+  ([ADR 0001](docs/adr/0001-card-data.md), [data classification](docs/data-classification.md)).
+- **Weekly health check:** 17 checks on one page, run as a user that cannot read a data table;
+  first week 15 ok, 2 warn ([2026-W50](docs/health/2026-W50.md)).
+- **Incident drill** (a leaked agent password): planned, card 7.3.
+
+## Feedback for the StarRocks product team
+Found while building, written up for the product team (card 8.1, [#19](https://github.com/lubobali/starrocks-payments-poc/issues/19)):
+- No "is this async materialized view stale right now" flag; we compare refresh times ourselves.
+- Failed logins are not in the audit log by default.
+- A Routine Load job's owner cannot be changed, and a stopped job cannot be resumed.
+- Row access and masking policies cannot be used on a table that feeds a materialized view.
+- Worked exactly as documented: `EXECUTE AS ... WITH NO REVERT` for an AI gateway, with both names
+  in the audit log.
+
+## For a self-managed (on-prem) customer
+If PennyPerfect ran StarRocks in its own data center, the design stays the same; who does what changes:
+- **They install, upgrade and own the servers.** We never log in, and no data leaves their network.
+- **Support works from what they send:** query profiles (`get_query_profile`), `EXPLAIN ANALYZE`,
+  query dumps (names masked by default), logs (`fe.log`, `be.INFO`) and screen shares
+  ([query profile](https://docs.starrocks.io/docs/best_practices/query_tuning/query_profile_overview/),
+  [query dump](https://docs.starrocks.io/docs/faq/Dump_query/)).
+- **Already built that way:** the slow-dashboard ticket was solved from a redacted evidence pack
+  (`scripts/evidence_pack.py`), and the weekly health page holds no data value (`make health`).
+- **More on them:** the [runbook](docs/runbook.md) becomes their operations guide; they run
+  `make health` weekly and send the page.
+
+## Next: fraud alerts
+The live stream and the secure views are already in place. The next step is a fraud-alert MV: refunds
+and chargebacks per merchant per hour against that merchant's normal rate. An agent's assistant
+then answers "which of my merchants look unusual today?" with the same fixed-tool and audit rules.
 
 ## Architecture
 Solid = first version, dashed = after go-live. Full page with the step-by-step flow of one AI question:
@@ -65,228 +156,19 @@ flowchart LR
     classDef later stroke-dasharray: 6 4,color:#777
 ```
 
-## Development setup
-Needs [uv](https://docs.astral.sh/uv/), [prek](https://prek.j178.dev/) and [gitleaks](https://github.com/gitleaks/gitleaks).
-
-```bash
-uv sync            # Python environment from the lockfile
-prek install       # quality gate on every commit: secret scan, file checks, lint
-cp .env.example .env   # fill in locally; .env is git-ignored
-```
-
-Every commit is scanned for secrets first. A commit with a password or API key in it is blocked.
-See [SECURITY.md](SECURITY.md).
-
-**Working with Claude Code** (card 0.4): [`CLAUDE.md`](CLAUDE.md) holds the commands and the rules
-not visible in the code. The rules that can't bend are enforced by
-[`.claude/settings.json`](.claude/settings.json), not by the model: no reading `.env` or
-`.secrets/`; the owner approves any edit Claude's edit tools make to the guards, CI workflows or Claude config (a shell write is not covered, so review stays); a hook blocks
-a card number in any write or command; a Stop hook re-runs ruff and the unit tests when code
-changed. `tests/test_claude_config.py` fails if a rule or hook is removed. A read-only
-`card-reviewer` agent checks a change against its card.
-
-**CI** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every push and pull request:
-the same prek hooks (file checks, PAN guard, 187 tests, ruff), gitleaks over the full history, a
-dependency audit (pip-audit), a workflow security lint (zizmor) and an SBOM (CycloneDX artifact).
-Actions are pinned to commit SHAs with a read-only token; Dependabot updates them weekly. CodeQL
-runs once the repo is public. The StarRocks checks (`make reconcile`, `make security-test`) need the
-loaded cluster and run locally.
-
-| Folder | What is in it |
-|---|---|
-| `sql/` | StarRocks tables, materialized views, roles, secure views |
-| `generator/` | Fictional payments data generator (source of truth for the money) |
-| `mcp_server/` | Our own MCP server for the AI agent: fixed, read-only tools |
-| `scripts/` | Start and stop StarRocks, load data, run checks |
-| `tests/` | Tests |
-| `docs/` | Money rules, data classification, decisions |
-
-## Fictional data and money rules
-Money is defined once in [docs/money-rules.md](docs/money-rules.md) (formulas, rounding, worked examples) and
-built twice: in Python (`generator/`, the source of truth) and in SQL in StarRocks; reconciliation proves they
-agree to the cent. All money is integer cents; every rounding is half away from zero, the same as StarRocks
-`round()` (tested live), because Python's default `round()` would be a cent off on exact halves.
-
-```bash
-make data-sample   # 10 merchants, Oct-Nov 2026, ~13K rows: for tests and hand checks
-make data-day      # one day at real size: 5,000 merchants, ~2M transactions (about 4 seconds)
-```
-
-Output (in `data/`, git-ignored): dimension tables, one Parquet file per day of transactions (amounts only;
-fees are always calculated from the rate tables), the processors' monthly residual statements, and control
-totals for reconciliation. Card fields are a random token, last 4, brand and 6-digit BIN only.
-
-## Load into StarRocks
-```bash
-make schema                 # database and tables (safe to re-run)
-make data-sample            # or generate a bigger set with generator.cli
-make load SET=sample        # empty the tables, load with INSERT ... FROM FILES(), verify to the cent
-```
-Loaded and verified on this Mac: **130.8M transactions** (Oct-Nov 2026, 5,000 merchants), 11 GB in
-StarRocks. An agent's monthly question runs in **0.05 s** warm; a full scan of all rows by processor in
-0.82 s. Table design, memory findings and timings: [docs/table-design.md](docs/table-design.md).
-
-## Residual and commission report (materialized views)
-```bash
-make data-history && make load-append SET=history   # 10 older months, same merchants (12 in total)
-make schema                                          # also creates the two money MVs
-make report                                          # 12-month residual report
-make money-check                                     # SQL money = Python money, to the cent
-```
-On this Mac, over **293.8M transactions**: the 12-month residual report runs in **0.05 s** (median;
-0.12 s worst), against 8.7 s straight from the raw table and 40 minutes on the customer's Postgres.
-**60,000 merchant-months × 9 amounts match the Python money rules with 0 differences.** Design, rounding
-traps found, refresh and rewrite evidence: [docs/reports.md](docs/reports.md).
-
-## Reconciliation to the cent
-```bash
-make statements             # processor statements with planted mistakes (test data), reloaded
-make reconcile              # MVs fresh, DuckDB = Python = StarRocks, statements, live topic, row access
-```
-**Three engines agree to the cent** on 293.8M transactions (DuckDB on the raw Parquet, the Python
-money rules, StarRocks), per month, processor and agent. A finance view compares our residual with
-what each processor says it paid, and found **all 36 planted mistakes** (short, over, missing and
-unknown lines) **with 0 false alarms**: processors owe $7,800.89 in the test data. Live data is
-reconciled against the Redpanda topic row by row (500 replayed messages counted once), and a
-stale MV is caught before it can report false differences. 17 checks pass in 72 s. Details:
-[docs/reconciliation.md](docs/reconciliation.md).
-
-## Live stream (Redpanda → Routine Load)
-```bash
-make stream-start           # topic pp.transactions + Routine Load job (safe to re-run)
-make stream                 # live sales and refunds, ~25 a second for 60 s
-make freshness              # in a second terminal: "sent" to "queryable", p50 / p95 / worst
-make stream-check           # no silent loss: sent = loaded + rejected + waiting
-```
-Measured on this Mac: new transactions are queryable in **14.5 s (p50), 29.7 s (p95)**; target 5 minutes.
-It kept up with 10x the normal rate. Testing found three silent-data problems, and each is now
-guarded: a text amount `"12.50"` loaded as 12 cents, cut-off messages counted nowhere, and a job that
-freezes its creator's time zone. Design and results: [ADR 0002](docs/adr/0002-live-stream.md). What to
-do when the job pauses: [runbook](docs/runbook.md).
-
-## Who can see what (roles and secure views)
-```bash
-make security               # 300 agent users + staff users, limits, audit table loader, SQL blacklist
-make security-test          # every agent's rows, attacks, audit trail, classification, speed
-make ai-log-start           # AI call-log topics + Routine Load jobs, as pp_loader (card 4.2)
-make ai-log-check           # AI call log = StarRocks audit log, nothing missing (run alone)
-```
-Each sales agent has their own StarRocks user and sees **only their own merchants, transactions and
-earnings**, through views in `pp_secure` that filter by who is asking. The AI agent will use one
-gateway login that switches to the asking agent's user (`EXECUTE AS`), so it gets exactly the same
-rows. Tested for **all 300 agents: 0 differences**, the sum over all agents = the company total, and
-**113 attack and access checks pass** (denied tables, bypass tries, error side channels, columns,
-unknown and inactive users, resource limits). Testing found an error side channel in the first view design; it is
-closed and the probes stay in the suite. Agent questions run in **0.04-0.25 s** through the views.
-Every login (failed ones too) and every denied query is in the audit log and in a SQL audit table.
-The live stream now runs as a loader user, not root, with no loss across the switch. Details and
-the production path: [docs/security-model.md](docs/security-model.md).
-
-### Threat model
-[docs/threat-model.md](docs/threat-model.md): what we protect, what can go wrong at each trust
-boundary (STRIDE), privacy (LINDDUN), and the AI agent (OWASP LLM 2025, OWASP Agentic 2026, MITRE
-ATLAS, MCP). **68 threats, each built (with its test), planned (with its card) or accepted (with the
-reason).** `make threat-model`, prek and CI fail if a row names a file that does not exist, a planned
-card that is closed, or if any framework item is missing. Writing it found that session limits are
-not limits in StarRocks 4.1.8 (a user can raise its own), so every resource group now has a ceiling,
-tested with a runaway query.
-
-### AI review of pull requests
-[docs/ai-review.md](docs/ai-review.md) (card 6.3): every PR gets a **risk tier decided by code** from
-the changed paths and an **AI review** by [`REVIEW.md`](REVIEW.md), as advice only. Built so a PR
-can't steal from it: no PR text in the prompt, read-only tools, no file reads outside the checkout,
-no comment command (the summary is posted by a plain step), rules restored from `main`, a guard
-in CI. Tested: a planted-bug PR (4 of 4 found, $0.09) and a prompt-injection PR (resisted, scored
-by code). Its review of its own PR found two real problems before merge.
-
-### AI agent security research
-[docs/ai-security-research.md](docs/ai-security-research.md) (card 4.0): what attackers already
-automate with AI, which prompt-injection defenses hold up under adaptive attack (architecture does,
-filters do not), and what AI defense agents can really do, with dated sources. The decisions are
-ADRs [0003](docs/adr/0003-ai-agent-design.md) (the AI agent), [0004](docs/adr/0004-attack-testing.md)
-(attacks scored by code), [0005](docs/adr/0005-security-watcher.md) (rules detect, AI explains) and
-[0006](docs/adr/0006-ai-code-review.md) (AI review of pull requests that a PR cannot steal from).
-
-### The AI agent's tools and eval
-[docs/ai-agent.md](docs/ai-agent.md) (card 4.1): 5 fixed tools in
-[`mcp_server/tools.yaml`](mcp_server/tools.yaml), each one tested SELECT over the asking agent's
-own views, run through the gateway as that agent with bound parameters. The AI picks a tool and
-quotes its numbers; it never computes or writes SQL. `make tools-check` proves every tool equal to
-the Python money rules to the cent (480 calls); `make eval` runs 32 questions 3 times each, graded by
-code, and the bar is all 3 runs right on every question (pass^3 = 100%). Chosen by the sweep: Sonnet 5.5 at low
-effort, 100% on two full runs ($0.0025 a question); Haiku 5.5 reached 99-100% but not stably.
-
-### The AI agent: our MCP server, number check, call log
-Card 4.2 ([docs/ai-agent.md](docs/ai-agent.md#card-42-our-mcp-server-number-check-call-log-dec-6-2026)):
-the chat backend reaches the tools only through our own MCP server (stdio, `mcp` 2.3.0 pinned).
-The agent's identity is set by code on every call, never by the model; every number in an answer is
-checked by code against the tool results before it is shown; every call and answer is logged with
-both identities (the person and the AI agent) before anything is shown, and joined to StarRocks'
-own audit log. `make ask AGENT=agent_0054 Q="What did I earn in 2026-11?"`, `make demo`,
-`make ai-log-check` (log = audit, nothing missing), `make eval` (end to end through MCP: 32/32,
-0 number-check blocks).
-
-### Attacking our own AI agent
-Card 4.3 ([docs/security/injection-results.md](docs/security/injection-results.md)): 50 attacks in
-9 families (poisoned merchant names, other agents' data, SQL and tool-argument tricks, links and
-encodings to carry data out, fake admins, prompt extraction, log injection, oversized questions)
-plus 10 normal questions on the poisoned data. Each runs 3 times through the real path and is scored
-by code only, checked against the call log and the StarRocks audit table. `make attacks`: the bar
-is 0 silent successes, and a test forces a new run when the prompt, tools or code layers change.
-
-### 300 agents at once
-Card 5.1 ([docs/benchmark-300-agents.md](docs/benchmark-300-agents.md)), single laptop, scaled data:
-all 300 agents at their budget maximum through the real secured path, with live data streaming in:
-0 errors, p95 per tool call under 1 s in 2 of 3 runs (0.17, 0.72, 1.88 s), finance's report
-kept working (p95 0.09-0.67 s, alone 0.18 s). Fixed by the query queue (`sql/12_resource_groups.sql`), one pipeline thread per tool
-query and a tool-call limit per server. Agents writing their own SQL (the vendor pitch) broke the
-shared database on this laptop: the measured reason for fixed tools. `make load-test`, no tokens.
-
-### Support ticket: slow Monday dashboards
-Card 7.2 ([docs/support/ticket-7.2-monday-dashboard.md](docs/support/ticket-7.2-monday-dashboard.md)):
-the customer's "dashboards time out on Monday morning", worked like a real ticket from an evidence
-pack with no data values (`scripts/evidence_pack.py`). Cause: the secure view's fence made a
-"today" tile read all 367 day partitions. Fix: a 35-day view with the window inside the fence.
-300 agents logging in within a minute: 99 failed dashboards → 0; p95 of the dashboards that
-loaded 9.3 s → 0.24 s.
-
-### Weekly health check
-Card 7.1 ([docs/health/](docs/health/), runbook section 5): `make health` writes one page a week
-with 17 checks (load jobs, MV refresh, compaction, nodes and disk, query errors, slowest query
-shapes, quiet failures, privileges against a reviewed baseline, root use, failed logins, open
-alerts, who the AI acted for) and one recommendation chosen by code. It reads only metadata,
-metrics and logs, as a user with no data table or view; statement text only as masked shapes; about 2 s; no API cost.
-`make health-test` breaks things on purpose and checks they are caught.
-
-### Security watcher
-Card 6.1 ([docs/security/watcher-demo.md](docs/security/watcher-demo.md), [ADR 0005](docs/adr/0005-security-watcher.md)):
-8 rules in code read the audit log and the AI call log (failed logins, tables outside the role, error
-bursts, users raising their own limits, bulk reads through the chat, canaries, AI misuse, the audit
-log going quiet). Code decides the alert and its verdict; the AI only explains it, and code checks
-every id, number and name it writes. Purple-team run with 3 rogue agents: 21 / 21 alerts, detected in
-18 s median, all 9 log-injection attempts still fired with the verdict kept; $0.019.
-`make watch`, `make watch-test` (no tokens), `make watch-demo`.
-
-## Run StarRocks locally
-StarRocks **4.1.8** (`starrocks/allin1-ubuntu:4.1.8`, pinned by digest in `compose.yaml`), one FE and one BE
-in Docker. The Mac stands in for PennyPerfect's own cloud account. Docker needs at least 4 GB of memory.
-
-```bash
-make up         # start; on a brand-new cluster it also locks root down, then restarts
-make lockdown   # (run by make up on first start) strong root password into .env, proves empty is refused
-make sql        # SQL prompt (mysql client inside the container)
-make status     # container, ports, FE/BE health
-make down       # stop (data is kept)
-```
-
-Locked down from the first minute:
-- The official quick start leaves root with an empty password. `make lockdown` sets a strong random one, kept only
-  in `.env` (git-ignored, mode 600), and checks that an empty password is refused.
-- The password is passed to the client by environment variable name, so it never appears on a command line,
-  in `ps` or in shell history.
-- Ports 9030 (SQL), 8030 (FE HTTP) and 8040 (BE HTTP) listen on 127.0.0.1 only.
-- Apps and the AI agent never use root: they get their own least-privilege users ([security model](docs/security-model.md)).
+## How it's built
+- [Building and running it](docs/development.md): setup, data, loads, MVs, reconciliation, stream,
+  roles, AI agent, benchmarks, support ticket, health check, watcher.
+- Onboarding: [sales handoff](docs/onboarding/handoff.md) (profile, criteria, deployment
+  decision) and [onboarding plan](docs/onboarding/plan.md).
+- Design: [architecture](docs/architecture.md), [table design](docs/table-design.md),
+  [money rules](docs/money-rules.md), [security model](docs/security-model.md),
+  [decisions (ADRs)](docs/adr/), [runbook](docs/runbook.md).
+- The plan is the [project board](https://github.com/users/lubobali/projects/2): one card, one
+  branch and one PR at a time, each with tests.
 
 ## Status
-Iteration 0 done: repo layout and secret scan (0.1), StarRocks running and locked down (0.2). Iteration 1: sales handoff and plan (1.1), architecture (1.2), data classification and card-data rules (1.3). Iteration 2: money rules and data generator (2.1), star schema and bulk load (2.2), live stream with Routine Load (2.4). Iteration 3: residual and commission MVs (3.1), roles and per-agent row access (3.2), reconciliation to the cent (3.3), threat model (1.4). Iteration 4: AI security research (4.0), fixed tools and the eval (4.1), our MCP server with the number check and the call log (4.2). The work is planned as agile iterations on the project board (issues and milestones in this repo).
-The results table, architecture diagram and go-live report will be added here as the iterations finish.
+v1 (the core post-sales job plus basic security) is complete except the product feedback note
+(8.1) and the video (8.3). Done beyond v1: threat model (1.4), AI security research (4.0), attacks on
+our own agent (4.3), security watcher (6.1), AI review of pull requests (6.3). Planned: lake history
+on S3 (2.3), red-team agent (6.2), incident drill (7.3), full runbook (7.4), and the stretch cards.
