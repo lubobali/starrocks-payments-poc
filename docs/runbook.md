@@ -205,3 +205,33 @@ or someone stopped it (T1562). Every other rule is blind until it is fixed. **Ch
 `SHOW PLUGINS` (AuditLoader installed?), the FE log for Stream Load errors, the loader user's
 password. **Do:** `scripts/audit_setup.sh` (safe to re-run); the gap is still in `fe.audit.log` on
 the FE, so nothing is lost if it is loaded again. **False positives:** a cluster with no traffic.
+
+## 5. Weekly health check (card 7.1)
+
+**Run:** `make health` (Monday, or after any change). It writes `docs/health/<year>-W<week>.md`:
+one page, one recommendation, no data value. `make health-test` proves the checks fire. It runs as
+`pp_health`, which reads metadata, metrics and logs and cannot read a data row (`sql/17_health.sql`).
+
+**Read it in this order:** the recommendation; then every `fail`; then `unknown` (a source could
+not be read: treat it as a fail until you know why); then `warn`.
+
+| Check | When it is not ok | Do |
+|---|---|---|
+| H1 Routine Load | a job PAUSED, missing, rejecting rows, or lag > 300000 | `REASONS_OF_STATE_CHANGED` says why; fix, `RESUME ROUTINE LOAD`, then `make stream-check` (section 1) |
+| H2 MV refresh | inactive, last refresh FAILED, or a scheduled MV idle for 3 intervals | `information_schema.task_runs` ERROR_MESSAGE; fix; `REFRESH MATERIALIZED VIEW`; `make reconcile` |
+| H3 Compaction | score > 100, or > 700 rowsets in a tablet (1000 = writes fail) | many small loads make versions: batch them before raising compaction threads |
+| H4 Nodes and disk | a node down, disk > 80% | bring the node back; free or add disk before 90% |
+| H5 Query errors | > 5% of statements fail | group the audit table's ERR rows by `errorCode`; fix the top one |
+| H6 Slow shapes | a repeated shape with p95 > 5 s | the 7.2 evidence pack on that shape (section 3) |
+| Q1 Audit log | no new row for 5 minutes | `scripts/audit_setup.sh` (safe to re-run); every security check is blind until then |
+| Q2 AI call log | the gateway ran queries, the log did not grow | `make ai-log-start`, then `make ai-log-check` |
+| Q3 AI failures | > 5% of answers error or fallback (synthetic channels left out) | first check the API account (credit, key), then the backend log |
+| S1 Privileges | a grant or role link not in `health/privilege_baseline.json` | find who granted it in the audit table; revoke, or review it and update the baseline in a PR (`make health ARGS=--write-baseline`) |
+| S2 root | > 20 root logins a week, or any from another host | give the job its own user; a remote root login is an incident (card 7.3) |
+| S3-S5 Alerts | open watcher alerts | section 4 |
+| S6 Password | a clear-text password in the audit log | rotate it now; find the client that sent it |
+| S7 Ports | a port on all interfaces | bind it to 127.0.0.1 in `compose.yaml` |
+| A1 Acted for | a tool call ran as someone else, or is missing from the audit log | stop the gateway; `make ai-log-check` |
+
+**Production:** the DBA runs it from cron on the admin host every Monday and sends the page. It
+needs SQL access as `pp_health` and HTTP to the FE and BE `/metrics` ports, nothing else.

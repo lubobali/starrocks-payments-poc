@@ -250,6 +250,14 @@ pack with no data values (`scripts/evidence_pack.py`). Cause: the secure view's 
 300 agents logging in within a minute: 99 failed dashboards → 0; p95 of the dashboards that
 loaded 9.3 s → 0.24 s.
 
+### Weekly health check
+Card 7.1 ([docs/health/](docs/health/), runbook section 5): `make health` writes one page a week
+with 17 checks (load jobs, MV refresh, compaction, nodes and disk, query errors, slowest query
+shapes, quiet failures, privileges against a reviewed baseline, root use, failed logins, open
+alerts, who the AI acted for) and one recommendation chosen by code. It reads only metadata,
+metrics and logs, as a user that cannot read a data row; runs in about 2 s; no API cost.
+`make health-test` breaks things on purpose and checks they are caught.
+
 ### Security watcher
 Card 6.1 ([docs/security/watcher-demo.md](docs/security/watcher-demo.md), [ADR 0005](docs/adr/0005-security-watcher.md)):
 8 rules in code read the audit log and the AI call log (failed logins, tables outside the role, error

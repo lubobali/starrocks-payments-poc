@@ -245,6 +245,22 @@ Each rule names the log it reads and the test that proves it; nothing here is a 
 | R8 audit quiet | audit newest row | `make watch-test` R8 fire (30 min later) / quiet |
 | Explanation check | the model's JSON | `tests/test_watcher.py`; `make watch-demo` |
 
+## Weekly health check (card 7.1)
+`make health` writes one page a week ([docs/health/](health/)), read as `pp_health`: SELECT on the
+audit table, the two AI logs and `pp_watch.v_open_alerts`; SELECT on `sys.role_edges`,
+`grants_to_users`, `grants_to_roles` (granted one by one instead of `user_admin`, tested); REFRESH
+on the two MVs, the smallest privilege that shows their refresh state (SELECT stays refused; the
+cost: it could start a refresh). No OPERATE: cluster metrics come from the FE and BE `/metrics`
+endpoints. `make health-test` proves it cannot read a transaction, an MV row, a secure view or
+`fe_metrics`, and that a paused job, an agent given `pp_finance` and a silent audit log each make
+their check fail.
+- **Privileges as code:** `health/privilege_baseline.json` is the reviewed list of every role
+  link and role grant. Any difference fails the week's check; an intended change is a PR to the
+  baseline. Limit: StarRocks does not list grants on `sys` tables in `grants_to_roles`, so those
+  three grants are not compared.
+- **First run (Dec 7):** 15 ok, 2 warn. The recommendation is our own habit: root logged in
+  3,067 times that week, through `scripts/sr_sql.sh` (threat T39, accepted for the PoC).
+
 ## Routine Load moved off root
 A Routine Load job runs as its creator, and that cannot be changed. `scripts/stream_handover.py`
 pauses the job, records its last offsets and final counts in `pennyperfect.ops_stream_jobs`, stops it,

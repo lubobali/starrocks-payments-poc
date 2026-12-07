@@ -85,6 +85,13 @@ HIGH = {
         "scripts/watch_demo.py",
         "scripts/watch_scenarios.py",
     ],
+    # Reads the account weekly with its own grants, judges privileges against a baseline (card 7.1).
+    "the health check, its user and its privilege baseline": [
+        "health/*",
+        "sql/17_health.sql",
+        "sql/health/*",
+        "scripts/health_test.py",
+    ],
     # Decides what leaves the customer's cluster for support (card 7.2): a change could leak data.
     "the support evidence pack and its redaction": [
         "scripts/evidence_pack.py",
