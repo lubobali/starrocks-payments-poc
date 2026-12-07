@@ -26,8 +26,10 @@ What a customer's DBA sends to support for a slow query, built by `scripts/evide
 - No result rows.
 
 **Checked before anything is written:** every merchant name, every agent display name and every
-money value in the query's own result (`*_cents` columns) is searched for in every file; one hit and
-the script writes nothing. **Row counts do leave:** every profile says how many rows each step
+money value of 4 or more characters in the query's own result (`*_cents` columns; a shorter number
+would match metrics everywhere) is searched for in every file; one hit and the script writes
+nothing. Not covered: amounts that are not in the query's result, and money values under 4
+characters; the masking rules above are what keeps those out. **Row counts do leave:** every profile says how many rows each step
 handled, and support needs that to find the cause; a `COUNT(*)` in the result therefore shows up
 in the profile (accepted: a count is not a name or an amount).
 

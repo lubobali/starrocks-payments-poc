@@ -44,7 +44,8 @@ check this (`scripts/test_row_access.py`, section 4). The fix must keep the fenc
 **Fix.** Add the date window inside the fence, as a constant chosen by the view, not by the caller:
 `t.txn_date >= CURRENT_DATE() - INTERVAL 35 DAY`. StarRocks folds `CURRENT_DATE()` when it plans
 the query and prunes partitions with it. The caller's filter still stays outside the fence, so the
-side channel stays closed. 35 days covers month to date plus the week before; whole-month questions
+side channel stays closed. The window (today and the 35 days before) covers any 7-day tile and
+month to date, since a month has at most 31 days; whole-month questions
 already read the monthly MV view (`sv_my_earnings`, 52.7K rows scanned). New view:
 `sv_my_recent_transactions`; the 3 raw tiles move to it.
 
@@ -58,18 +59,19 @@ helps, but the tiles would still read 10x more than they need.
 | | Before | After |
 |---|---:|---:|
 | Dashboards that failed (300 agents in 60 s) | 99 | **0** |
-| Dashboard p50 / p95 | 8.0 s / 9.3 s | **0.08 s / 0.24 s** |
+| Dashboard p50 / p95 (dashboards that loaded) | 8.0 s / 9.3 s | **0.08 s / 0.24 s** |
 | Tile on raw transactions: partitions read | 367 of 367 | **32 of 367** |
-| Same tile alone: total / `RawRowsRead` / scan time | 636 ms / 28.9M / 395 ms | **162 ms / 6.0M / 63 ms** |
+| Same tile alone: total / `RawRowsRead` / scan time | 636 ms / 28.9M / 395 ms | **193 ms / 6.0M / 59 ms** |
 | Average rows scanned per raw tile (audit) | 5.1M | 0.8M |
 | Average wait in the queue (audit) | 6.8 s | **2 ms** |
 | StarRocks CPU median | 1,054% | 171% |
 | Finance report during the login wave, p50 | 7.5 s | 0.06 s |
 
-Security after the fix (customer-side test, `make security-test`): 129 passed, 0 failed. The new
-view gets every probe the old one had: own rows only, all 8 side-channel probes closed, unknown and
+Security after the fix (customer-side test, `make security-test`; its output is not in the pack,
+it is in PR #43): 133 passed, 0 failed, and the today tile took 0.04-0.08 s median over two runs. The new view gets
+every probe the old one had, aimed at a merchant that has rows in its window: own rows only, all 8 side-channel probes closed, unknown and
 inactive users see 0 rows, no card token, BIN or bank account. The window holds exactly each
-agent's own last 35 days (all 300 agents compared with the base table).
+agent's own rows of today and the 35 days before (all 300 agents compared with the base table).
 
 ## 3. Reply to the customer
 
@@ -94,7 +96,7 @@ agent's own last 35 days (all 300 agents compared with the base table).
 > (`pending timeout`).
 >
 > **Fix.** Run the attached `fix-7.2.sql` (adds the view `pp_secure.sv_my_recent_transactions`:
-> each agent's own transactions for the last 35 days, same security rule) and point the three
+> each agent's own transactions for today and the 35 days before, same security rule) and point the three
 > recent-days tiles at it. Nothing is deleted; whole-month tiles stay on `sv_my_earnings`. In our
 > reproduction this took the login wave from 99 failed dashboards to 0, and p95 from 9.3 s to
 > 0.24 s.
@@ -102,18 +104,18 @@ agent's own last 35 days (all 300 agents compared with the base table).
 > **How to verify** (as any agent user; the queries are in `fix-7.2.sql`):
 > 1. `EXPLAIN` on the new view for today shows about 35 partitions, not all.
 > 2. The profile shows `RawRowsRead` around one month of that agent's rows.
-> 3. The new view returns the same count and sum as the old view for the same 35 days.
+> 3. The new view returns the same count and sum as the old view for the same days.
 > 4. Your row-access test (`make security-test`) passes; it now covers the new view.
 >
 > **Prevention.**
 > - Dashboard tiles on raw transactions read the 35-day view or a monthly MV, never all history.
-> - `make security-test` now times the "today" tile and fails above 0.3 s (it took 0.08 s).
+> - `make security-test` now times the "today" tile and fails above 0.3 s (it took 0.04-0.08 s).
 > - Before a new tile goes live, run `EXPLAIN` on it and check `partitions=`.
 > - If dashboards grow (more tiles, more agents), the next step is an MV of daily totals for the
 >   history tiles; the live "today" tile stays on the view.
 >
 > We attached the before and after evidence packs. They contain no data values: string literals
-> and column min/max are masked, and the packs were checked against every merchant and agent name.
+> (except dates) and column min/max are masked, and the packs were checked against every merchant and agent name.
 >
 > Best regards,
 > PennyPerfect StarRocks support

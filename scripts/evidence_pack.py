@@ -19,8 +19,9 @@ What is removed, and why:
   * a number of 13 to 19 digits (a planner row estimate after a join, for example) is written in
     scientific notation (2.55E16), so it can never look like a card number to the PAN guard.
 Before anything is written, the pack is checked against canaries read live: every merchant name,
-every agent's display name, and every money value in the tile's own result (columns ending in
-_cents). One hit and nothing is written. Row counts do leave: every profile says how many rows each
+every agent's display name, and every money value of 4 or more characters in the tile's own result
+(columns ending in _cents; shorter numbers would match metrics everywhere). One hit and nothing is
+written. Row counts do leave: every profile says how many rows each
 step handled (support needs that to find the cause), so a COUNT(*) in the result shows up there.
 """
 
@@ -41,6 +42,7 @@ SAFE_TILE = re.compile(r"\d{2}_[a-z0-9_]+")
 # ---------- redaction (pure, tested in tests/test_evidence_pack.py) ----------
 
 _LITERAL = re.compile(r"'(?:[^'\\]|\\.)*'")
+_DQ_LITERAL = re.compile(r'"(?:[^"\\]|\\.)*"')
 _DATE = re.compile(r"^'\d{4}-\d{2}-\d{2}( \d{2}:\d{2}:\d{2})?'$")
 _STATS = re.compile(r"-->\[\s*[^,\]]+,\s*[^,\]]+,")
 
@@ -48,6 +50,11 @@ _STATS = re.compile(r"-->\[\s*[^,\]]+,\s*[^,\]]+,")
 def redact_literals(text: str) -> str:
     """Every quoted string becomes '?', except a plain date or date-time."""
     return _LITERAL.sub(lambda m: m.group(0) if _DATE.match(m.group(0)) else "'?'", text)
+
+
+def redact_sql(text: str) -> str:
+    """A SQL statement: also double-quoted strings (StarRocks reads "x" as a string by default)."""
+    return _DQ_LITERAL.sub('"?"', redact_literals(text))
 
 
 def redact_stats(text: str) -> str:
@@ -82,7 +89,7 @@ def canary_hits(pack: dict[str, str], canaries: set[str]) -> list[str]:
     hits = []
     for name, body in pack.items():
         for c in canaries:
-            if c and re.search(rf"(?<![\w.-]){re.escape(c)}(?![\w.-])", body):
+            if c and re.search(rf"(?<![\w.-]){re.escape(c)}(?![\w.-])", body, re.IGNORECASE):
                 hits.append(f"{name}: {c[:3]}...")
     return hits
 
@@ -117,11 +124,20 @@ def collect(tile: str, agent: str, run: dict) -> tuple[dict[str, str], set[str]]
     out = sql(f"SET enable_profile = true;\n{q};\nSELECT last_query_id()", user=agent, header=True)
     lines = out.strip().splitlines()
     # header line, result rows, then the header and value of last_query_id()
-    query_id, columns, result = lines[-1].strip(), lines[0].split("\t"), lines[1:-2]
+    query_id = lines[-1].strip()
+    if lines[0].startswith("last_query_id"):  # the tile returned no rows: mysql prints no header
+        columns, result = [], []
+    else:
+        columns, result = lines[0].split("\t"), lines[1:-2]
     if not re.fullmatch(r"[0-9a-f-]{36}", query_id):
         raise SystemExit("no query id")
     profile = unescape(sql(f"SELECT get_query_profile('{query_id}')", user=agent).strip())
-    pack[f"profile_{tile}.txt"] = redact(profile) + "\n"
+    # Double-quoted strings: masked only in the statement line (the rest of the profile is JSON).
+    profile = "\n".join(
+        redact_sql(x) if x.lstrip().startswith("- Sql Statement:") else x
+        for x in redact(profile).splitlines()
+    )
+    pack[f"profile_{tile}.txt"] = profile + "\n"
     explain = sql(f"EXPLAIN COSTS {q}", user=agent).splitlines()
     pack[f"explain_costs_{tile}.txt"] = redact("\n".join(unescape(x) for x in explain)) + "\n"
 
@@ -183,15 +199,25 @@ def collect(tile: str, agent: str, run: dict) -> tuple[dict[str, str], set[str]]
         " AND user LIKE 'agent\\\\_%' AND isQuery = 1"
         " GROUP BY stmt ORDER BY queries DESC LIMIT 20"
     )
-    rows = []
+    # Only the dashboard's own statements leave: an ad-hoc query in the same window could carry
+    # values in its text (numbers are not masked), so it is left out, not redacted.
+    tiles = {" ".join(tile_sql(t).split()) for t in (x.stem for x in TILES.glob("*.sql"))}
+    # The same tiles before the card 7.2 fix (on the old view), so a "before" pack can be rebuilt.
+    tiles |= {x.replace("sv_my_recent_transactions", "sv_my_transactions") for x in tiles}
+    rows, skipped = [], 0
     for line in audit.splitlines():
         f = line.split("\t")
-        f[0] = redact(" ".join(unescape(f[0]).split()))  # the statement, on one line
-        f[-1] = re.sub(r"\d{6,}", "N", f[-1])  # ids in the error message
+        stmt = " ".join(unescape(f[0]).split()).rstrip(";")
+        if stmt not in tiles:
+            skipped += 1
+            continue
+        f[0] = redact_sql(stmt)
+        f[-1] = redact(re.sub(r"\d{6,}", "N", f[-1]))  # ids and quoted values in the error
         rows.append("\t".join(f))
     header = ("statement\tqueries\tusers\tok\terr\tp50_ms\tp95_ms\tavg_scan_rows\tavg_pending_ms"
               "\tavg_cpu_ms\terror_code\texample_error\n")  # fmt: skip
-    pack["audit_summary.tsv"] = header + "\n".join(rows) + "\n"
+    note = f"# {skipped} other statement(s) in the window left out (not dashboard tiles)\n"
+    pack["audit_summary.tsv"] = header + "\n".join(rows) + "\n" + note
 
     # Canaries: names and the tile's own result values must not be in the pack.
     canaries = set(sql("SELECT merchant_name FROM pennyperfect.dim_merchant").splitlines())

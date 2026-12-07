@@ -3,3 +3,4 @@ SELECT txn_date, COUNT(*) AS sales, SUM(amount_cents) AS amount_cents FROM pp_se
 SELECT txn_type, COUNT(*) AS transactions, SUM(amount_cents) AS amount_cents FROM pp_secure.sv_my_recent_transactions WHERE txn_date >= CURRENT_DATE() - INTERVAL 6 DAY AND txn_type IN ('?', '?') GROUP BY txn_type	300	300	300	0	63	195	804300	2	65		NULL
 SELECT COUNT(*) AS transactions, SUM(amount_cents) AS amount_cents FROM pp_secure.sv_my_recent_transactions WHERE txn_date = CURRENT_DATE()	300	300	300	0	62	189	804300	2	60		NULL
 SELECT month_start, SUM(commission_cents) AS commission_cents FROM pp_secure.sv_my_earnings WHERE month_start >= date_trunc('?', CURRENT_DATE()) - INTERVAL 1 MONTH GROUP BY month_start ORDER BY month_start	300	300	300	0	61	177	64827	2	41		NULL
+# 0 other statement(s) in the window left out (not dashboard tiles)

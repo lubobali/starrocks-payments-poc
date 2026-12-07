@@ -114,7 +114,7 @@ production numbers. The residual report (success criterion 1) comes in 3.1 with 
 
 ## Dashboards and recent-days questions (card 7.2)
 Rule: a dashboard tile or question about **recent days** reads `pp_secure.sv_my_recent_transactions`
-(each agent's last 35 days); a question about **whole months** reads `pp_secure.sv_my_earnings` (the
+(each agent's transactions of today and the 35 days before); a question about **whole months** reads `pp_secure.sv_my_earnings` (the
 monthly MV). Never all history from `sv_my_transactions` for a few days: its security fence keeps
 the caller's date filter away from the scan, so a "today" tile read all 367 day partitions (28.9M
 rows) and 300 agents logging in together timed out. The 35-day view keeps the fence but puts its

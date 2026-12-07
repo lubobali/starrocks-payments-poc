@@ -1,12 +1,12 @@
 -- Fix for ticket 7.2, "agent dashboard slow on Monday morning" (PennyPerfect, StarRocks 4.1.8).
 -- Run as a user with CREATE VIEW and GRANT on pp_secure (your DBA). Safe to run twice.
--- What it does: adds a view of each agent's own transactions for the last 35 days. The 35-day
+-- What it does: adds a view of each agent's own transactions for today and the 35 days before. The
 -- window sits inside the security sub-query, so StarRocks reads only those day partitions; the
 -- agent-only rule is the same as in sv_my_transactions. Nothing is deleted or changed.
 
 CREATE OR REPLACE VIEW pp_secure.sv_my_recent_transactions (
     txn_id COMMENT 'Transaction id',
-    txn_date COMMENT 'Transaction date (UTC); only the last 35 days, today included',
+    txn_date COMMENT 'Transaction date (UTC); only today and the 35 days before',
     txn_ts COMMENT 'Transaction time (UTC)',
     merchant_id COMMENT 'Merchant id',
     processor_id COMMENT 'Processor id',
@@ -16,7 +16,7 @@ CREATE OR REPLACE VIEW pp_secure.sv_my_recent_transactions (
     original_txn_id COMMENT 'For a refund or chargeback: the sale it reverses',
     card_brand COMMENT 'Card brand',
     card_last4 COMMENT 'Last 4 digits of the card (never the full number, ADR 0001)'
-) COMMENT 'Transactions of the agent who runs the query, last 35 days only (fast for dashboards). Card: brand and last 4 only.' SECURITY NONE AS
+) COMMENT 'Transactions of the agent who runs the query, today and the 35 days before (fast for dashboards). Card: brand and last 4 only.' SECURITY NONE AS
 SELECT * FROM (
     SELECT t.txn_id, t.txn_date, t.txn_ts, t.merchant_id, t.processor_id, t.txn_type, t.currency,
            t.amount_cents, t.original_txn_id, t.card_brand, t.card_last4

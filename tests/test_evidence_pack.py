@@ -70,7 +70,7 @@ def test_committed_pack_carries_no_statistics_values_or_quoted_values(pack):
 
 
 @pytest.mark.parametrize("pack", PACKS, ids=lambda p: p.name)
-def test_committed_pack_has_no_merchant_name(pack):
+def test_committed_pack_has_no_merchant_or_agent_name(pack):
     """Needs the generated data (git-ignored): runs locally, skipped in CI. The pack builder
     itself also refuses to write when any merchant or agent name is found (live check)."""
     src = ROOT / "data/full/dim_merchant.parquet"
@@ -79,6 +79,8 @@ def test_committed_pack_has_no_merchant_name(pack):
     import pyarrow.parquet as pq
 
     names = set(pq.read_table(src, columns=["merchant_name"]).column(0).to_pylist())
+    agents = ROOT / "data/full/dim_agent.parquet"
+    names |= set(pq.read_table(agents, columns=["agent_name"]).column(0).to_pylist())
     body = {f.name: f.read_text() for f in pack.iterdir()}
     assert ep.canary_hits(body, names) == []
 
@@ -109,3 +111,18 @@ def test_long_numbers_cannot_look_like_card_numbers():
 def test_committed_pack_has_no_number_of_card_length(pack):
     for f in pack.iterdir():
         assert not re.search(r"(?<![\w.])\d{13,19}(?![\w.])", f.read_text()), f.name
+
+
+def test_sql_statements_lose_double_quoted_strings_too():
+    assert ep.redact_sql("WHERE name = \"Blue Fern\" AND d = '2026-12-06'") == (
+        "WHERE name = \"?\" AND d = '2026-12-06'"
+    )
+
+
+def test_committed_pack_audit_holds_only_dashboard_statements():
+    tiles = {" ".join(ep.redact_sql(ep.tile_sql(f.stem)).split()) for f in TILES}
+    tiles |= {x.replace("sv_my_recent_transactions", "sv_my_transactions") for x in tiles}  # before
+    for pack in PACKS:
+        lines = (pack / "audit_summary.tsv").read_text().splitlines()[1:]
+        stmts = [x.split("\t")[0] for x in lines if x and not x.startswith("#")]
+        assert stmts and set(stmts) <= tiles, pack.name

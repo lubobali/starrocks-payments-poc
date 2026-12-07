@@ -79,10 +79,12 @@ SELECT * FROM (
 -- outside (no side channel). On sv_my_transactions a "today" tile read all 367 partitions (28.9M
 -- rows, 0.5-0.9 s); here 32 partitions, 0.08 s (docs/support/ticket-7.2-monday-dashboard.md).
 -- CURRENT_DATE() is folded when the query is planned, so pruning works (EXPLAIN partitions=).
--- 35 days = month to date plus the week before; older questions are monthly: sv_my_earnings.
+-- Window: today and the 35 days before. Enough for any 7-day tile and for month to date (a month
+-- has at most 31 days). Older questions are monthly: sv_my_earnings. CURRENT_DATE() uses the
+-- session time zone: UTC here (Etc/UTC, checked), the same as txn_date.
 CREATE OR REPLACE VIEW sv_my_recent_transactions (
     txn_id COMMENT 'Transaction id',
-    txn_date COMMENT 'Transaction date (UTC); only the last 35 days, today included',
+    txn_date COMMENT 'Transaction date (UTC); only today and the 35 days before',
     txn_ts COMMENT 'Transaction time (UTC)',
     merchant_id COMMENT 'Merchant id',
     processor_id COMMENT 'Processor id',
@@ -92,7 +94,7 @@ CREATE OR REPLACE VIEW sv_my_recent_transactions (
     original_txn_id COMMENT 'For a refund or chargeback: the sale it reverses',
     card_brand COMMENT 'Card brand',
     card_last4 COMMENT 'Last 4 digits of the card (never the full number, ADR 0001)'
-) COMMENT 'Transactions of the agent who runs the query, last 35 days only (fast for dashboards). Card: brand and last 4 only.' SECURITY NONE AS
+) COMMENT 'Transactions of the agent who runs the query, today and the 35 days before (fast for dashboards). Card: brand and last 4 only.' SECURITY NONE AS
 SELECT * FROM (
     SELECT t.txn_id, t.txn_date, t.txn_ts, t.merchant_id, t.processor_id, t.txn_type, t.currency,
            t.amount_cents, t.original_txn_id, t.card_brand, t.card_last4

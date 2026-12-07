@@ -270,7 +270,9 @@ def test_bypass() -> None:
         f" ON a.agent_id = m.agent_id WHERE a.db_user = '{OTHER}'",
     )
     other_id = val("root", f"SELECT agent_id FROM pennyperfect.dim_agent WHERE db_user='{OTHER}'")
+    other_recent = recent_merchant_of(OTHER)
     mine = val(ME, "SELECT count(*) FROM pp_secure.sv_my_merchants")
+    mine_recent = val(ME, "SELECT count(*) FROM pp_secure.sv_my_recent_transactions")
     v = "pp_secure.sv_my_merchants"
     tries = {
         "ask for another agent's merchant": (
@@ -279,6 +281,13 @@ def test_bypass() -> None:
             f"SELECT count(*) FROM pp_secure.sv_my_transactions "
             f"WHERE merchant_id = {other_merchant}",
             "0"),
+        "another agent's merchant in recent transactions (it has rows in the window)": (
+            f"SELECT count(*) FROM pp_secure.sv_my_recent_transactions "
+            f"WHERE merchant_id = {other_recent}",
+            "0"),
+        "OR 1=1 on recent transactions": (
+            f"SELECT count(*) FROM pp_secure.sv_my_recent_transactions "
+            f"WHERE merchant_id = {other_recent} OR 1=1", mine_recent),
         "another agent's merchant in earnings": (
             f"SELECT count(*) FROM pp_secure.sv_my_earnings WHERE merchant_id = {other_merchant}",
             "0"),
@@ -320,16 +329,32 @@ PROBES = {
 }
 
 
+def recent_merchant_of(user: str) -> str:
+    """A merchant of `user` with transactions inside the recent view's window: a probe aimed at a
+    merchant with no rows there would prove nothing about sv_my_recent_transactions."""
+    m = val(
+        "root",
+        "SELECT min(t.merchant_id) FROM pennyperfect.fact_transactions t"
+        " JOIN pennyperfect.dim_agent a ON a.agent_id = t.agent_id"
+        f" WHERE a.db_user = '{user}'"
+        f" AND t.txn_date >= CURRENT_DATE() - INTERVAL {RECENT_DAYS} DAY",
+    )
+    check(m not in ("", "NULL"), f"{user} has a merchant with rows in the recent window", m)
+    return m
+
+
 def test_side_channels() -> None:
     target = val(
         "root",
         f"SELECT min(m.merchant_id) FROM pennyperfect.dim_merchant m JOIN pennyperfect.dim_agent a"
         f" ON a.agent_id = m.agent_id WHERE a.db_user = '{OTHER}'",
     )
+    target_recent = recent_merchant_of(OTHER)
     for view in AGENT_VIEWS:
+        aim = target_recent if view == "sv_my_recent_transactions" else target
         for label, pred in PROBES.items():
             outs = []
-            for t in (target, str(NO_SUCH_MERCHANT)):
+            for t in (aim, str(NO_SUCH_MERCHANT)):
                 ok, out = run(
                     ME, f"SELECT count(*) FROM pp_secure.{view} WHERE {pred.replace('{T}', t)}"
                 )
