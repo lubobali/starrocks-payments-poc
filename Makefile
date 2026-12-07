@@ -1,5 +1,5 @@
 # PennyPerfect StarRocks: local stand-in for the customer's own cloud account.
-.PHONY: up down status sql lockdown version data-sample data-day schema security security-test load load-append data-history stream-start stream stream-check freshness money-check report statements reconcile threat-model tools-check eval eval-sweep ai-log-start ai-log-check ask demo recheck-numbers attacks attack-restore load-test watch watch-list watch-close watch-test watch-demo health health-test report-time feedback-repro web-logins web web-check
+.PHONY: up down status sql lockdown version data-sample data-day schema security security-test load load-append data-history stream-start stream stream-check freshness money-check report statements reconcile threat-model tools-check eval eval-sweep ai-log-start ai-log-check ask demo recheck-numbers attacks attack-restore load-test watch watch-list watch-close watch-test watch-demo health health-test report-time feedback-repro web-logins web web-check bi-up bi-setup bi-check bi-screens bi-down
 
 up:        ## start StarRocks (first start also locks it down) and wait until FE and BE are alive
 	scripts/up.sh
@@ -123,6 +123,25 @@ web:          ## the web chat for sales agents on http://127.0.0.1:8088 (logins:
 
 web-check:    ## live: Sofia gets her number in the web chat, Zoe can't, every call audited with channel web (~$0.01; card 9.4)
 	uv run python scripts/web_check.py
+
+bi-up:        ## Superset dashboards on http://127.0.0.1:8089: secrets into .secrets/, build, start (card 9.3)
+	uv run python scripts/superset_secrets.py
+	docker compose --profile bi up -d --build superset
+	scripts/wait_http.sh http://127.0.0.1:8089/health 180
+
+bi-setup:     ## Superset: pp_bi users, database (impersonation on), datasets, charts, dashboards, roles, logins (card 9.3)
+	scripts/sr_sql.sh < sql/18_bi.sql
+	uv run python scripts/create_users.py
+	uv run python scripts/superset_setup.py
+
+bi-check:     ## live: finance numbers to the cent, Sofia vs Zoe, cache per user, refusals, audit shows the person (card 9.3)
+	uv run python scripts/bi_check.py
+
+bi-screens:   ## dashboard screenshots into docs/images/ and the HTML-in-a-merchant-name browser check (card 9.3)
+	uv run --with playwright==1.65.3 python scripts/bi_screens.py
+
+bi-down:      ## stop Superset (its metadata is kept)
+	docker compose --profile bi stop superset
 
 recheck-numbers: ## re-check saved eval answers with the current number check, no API cost (card 4.2)
 	uv run python scripts/recheck_number_check.py evals/results/*.json

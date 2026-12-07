@@ -165,6 +165,14 @@ own audit log. `make ask AGENT=agent_0054 Q="What did I earn in 2026-11?"`, `mak
 `make ai-log-check` (log = audit, nothing missing), `make eval` (end to end through MCP: 32/32,
 0 number-check blocks).
 
+### Superset dashboards (card 9.3)
+`superset/` (Dockerfile on `apache/superset:6.1.0` plus `starrocks==1.3.5`, `superset_config.py`)
+runs under compose profile `bi`. `scripts/superset_setup.py` builds everything through the REST API
+(`scripts/superset_api.py`) and exports it to `superset/export/`. The database login `pp_bi` has
+only IMPERSONATE (`sql/18_bi.sql`, `scripts/create_users.py`); all datasets are SQL datasets because
+Superset reads table metadata as `pp_bi` itself. `make bi-check` (live), `make bi-screens`
+(Playwright, pinned), `tests/test_superset.py` (no cluster).
+
 ### Web chat (card 9.4)
 `web/app.py` (Starlette, 127.0.0.1:8088) puts a login and a chat page on the same backend
 (`open_chat("web")`). Logins: `make web-logins` writes random passwords to

@@ -1,0 +1,40 @@
+slice_name: My sales this week, by day
+description: null
+certified_by: null
+certification_details: null
+viz_type: echarts_timeseries_bar
+params:
+  datasource: 5__table
+  viz_type: echarts_timeseries_bar
+  adhoc_filters: []
+  row_limit: 1000
+  x_axis: txn_date
+  time_grain_sqla: P1D
+  metrics:
+  - expressionType: SQL
+    label: Sales ($)
+    sqlExpression: CAST(SUM(amount_cents) AS DECIMAL(38, 2)) / 100
+  groupby: []
+  stack: Stack
+  y_axis_format: $,.0f
+  show_legend: true
+  rich_tooltip: true
+  x_axis_time_format: '%a %d %b'
+  xAxisLabelRotation: 45
+query_context: '{"datasource": {"id": 5, "type": "table"}, "force": false, "queries":
+  [{"filters": [], "extras": {"where": "", "having": ""}, "row_limit": 1000, "metrics":
+  [{"expressionType": "SQL", "label": "Sales ($)", "sqlExpression": "CAST(SUM(amount_cents)
+  AS DECIMAL(38, 2)) / 100"}], "columns": [{"timeGrain": "P1D", "columnType": "BASE_AXIS",
+  "sqlExpression": "txn_date", "label": "txn_date", "expressionType": "SQL"}], "orderby":
+  [[{"expressionType": "SQL", "label": "Sales ($)", "sqlExpression": "CAST(SUM(amount_cents)
+  AS DECIMAL(38, 2)) / 100"}, false]]}], "form_data": {"datasource": "5__table", "viz_type":
+  "echarts_timeseries_bar", "adhoc_filters": [], "row_limit": 1000, "x_axis": "txn_date",
+  "time_grain_sqla": "P1D", "metrics": [{"expressionType": "SQL", "label": "Sales
+  ($)", "sqlExpression": "CAST(SUM(amount_cents) AS DECIMAL(38, 2)) / 100"}], "groupby":
+  [], "stack": "Stack", "y_axis_format": "$,.0f", "show_legend": true, "rich_tooltip":
+  true, "x_axis_time_format": "%a %d %b", "xAxisLabelRotation": 45}, "result_format":
+  "json", "result_type": "full"}'
+cache_timeout: null
+uuid: cd65e34a-6528-42a0-97b9-9afcd1103b2f
+version: 1.0.0
+dataset_uuid: 0ff8023d-eb0a-4a26-8dd5-b4c80ed9da01

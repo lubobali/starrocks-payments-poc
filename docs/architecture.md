@@ -22,7 +22,7 @@ flowchart LR
             AUD["Audit log<br/>every query, every user"]
         end
         MCP["Our MCP server<br/>fixed read-only tools<br/>gateway user, runs as the asking agent"]
-        SUP["Superset dashboards<br/>for finance"]:::later
+        SUP["Superset dashboards<br/>finance and agents<br/>runs as the person (EXECUTE AS)"]
     end
 
     AI["Chat app + Claude<br/>agent asks in plain English"]
@@ -35,7 +35,7 @@ flowchart LR
     SV -->|"every query logged"| AUD
     SV -->|"SQL run as the asking agent (EXECUTE AS)"| MCP
     MCP <-->|"tool call / result"| AI
-    SV -.-> SUP
+    SV -->|"SQL run as the person looking (EXECUTE AS)"| SUP
 
     classDef later stroke-dasharray: 6 4,color:#777
 ```

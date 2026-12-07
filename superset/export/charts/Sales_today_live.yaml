@@ -1,0 +1,33 @@
+slice_name: Sales today (live)
+description: null
+certified_by: null
+certification_details: null
+viz_type: big_number_total
+params:
+  datasource: 3__table
+  viz_type: big_number_total
+  adhoc_filters:
+  - expressionType: SQL
+    clause: WHERE
+    sqlExpression: txn_type = 'sale'
+  row_limit: 1000
+  metric:
+    expressionType: SQL
+    label: Sales today ($)
+    sqlExpression: CAST(SUM(amount_cents) AS DECIMAL(38, 2)) / 100
+  y_axis_format: $,.2f
+  header_font_size: 0.3
+  subheader_font_size: 0.125
+query_context: '{"datasource": {"id": 3, "type": "table"}, "force": false, "queries":
+  [{"filters": [], "extras": {"where": "txn_type = ''sale''", "having": ""}, "row_limit":
+  1000, "metrics": [{"expressionType": "SQL", "label": "Sales today ($)", "sqlExpression":
+  "CAST(SUM(amount_cents) AS DECIMAL(38, 2)) / 100"}], "columns": []}], "form_data":
+  {"datasource": "3__table", "viz_type": "big_number_total", "adhoc_filters": [{"expressionType":
+  "SQL", "clause": "WHERE", "sqlExpression": "txn_type = ''sale''"}], "row_limit":
+  1000, "metric": {"expressionType": "SQL", "label": "Sales today ($)", "sqlExpression":
+  "CAST(SUM(amount_cents) AS DECIMAL(38, 2)) / 100"}, "y_axis_format": "$,.2f", "header_font_size":
+  0.3, "subheader_font_size": 0.125}, "result_format": "json", "result_type": "full"}'
+cache_timeout: null
+uuid: a4078bf3-82db-4d60-a847-65a310ee82ab
+version: 1.0.0
+dataset_uuid: 7f193d15-3b6b-42cd-8a3a-7908a75a1295

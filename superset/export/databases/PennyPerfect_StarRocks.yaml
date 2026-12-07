@@ -1,0 +1,16 @@
+database_name: PennyPerfect StarRocks
+sqlalchemy_uri: starrocks://pp_bi:XXXXXXXXXX@starrocks:9030/default_catalog
+cache_timeout: 300
+expose_in_sqllab: false
+allow_run_async: false
+allow_ctas: false
+allow_cvas: false
+allow_dml: false
+allow_file_upload: false
+extra:
+  per_user_caching: true
+  allows_virtual_table_explore: false
+impersonate_user: true
+configuration_method: sqlalchemy_form
+uuid: 1bb3e361-369b-4953-9306-754a81749111
+version: 1.0.0

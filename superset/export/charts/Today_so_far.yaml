@@ -1,0 +1,29 @@
+slice_name: Today so far ($)
+description: null
+certified_by: null
+certification_details: null
+viz_type: big_number_total
+params:
+  datasource: 4__table
+  viz_type: big_number_total
+  adhoc_filters: []
+  row_limit: 1000
+  metric:
+    expressionType: SQL
+    label: Today ($)
+    sqlExpression: CAST(SUM(amount_cents) AS DECIMAL(38, 2)) / 100
+  y_axis_format: $,.2f
+  header_font_size: 0.3
+  subheader_font_size: 0.125
+query_context: '{"datasource": {"id": 4, "type": "table"}, "force": false, "queries":
+  [{"filters": [], "extras": {"where": "", "having": ""}, "row_limit": 1000, "metrics":
+  [{"expressionType": "SQL", "label": "Today ($)", "sqlExpression": "CAST(SUM(amount_cents)
+  AS DECIMAL(38, 2)) / 100"}], "columns": []}], "form_data": {"datasource": "4__table",
+  "viz_type": "big_number_total", "adhoc_filters": [], "row_limit": 1000, "metric":
+  {"expressionType": "SQL", "label": "Today ($)", "sqlExpression": "CAST(SUM(amount_cents)
+  AS DECIMAL(38, 2)) / 100"}, "y_axis_format": "$,.2f", "header_font_size": 0.3, "subheader_font_size":
+  0.125}, "result_format": "json", "result_type": "full"}'
+cache_timeout: null
+uuid: 5c261818-dccc-455b-bc3b-4e77f10494ba
+version: 1.0.0
+dataset_uuid: 050c6a99-81e6-4253-afa0-4f3752ce43a9

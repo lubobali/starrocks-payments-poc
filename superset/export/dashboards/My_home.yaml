@@ -1,0 +1,215 @@
+dashboard_title: My home
+description: null
+css: null
+slug: my-home
+certified_by: null
+certification_details: null
+published: true
+uuid: 168efc75-8c9d-4109-baeb-7c4623924727
+position:
+  DASHBOARD_VERSION_KEY: v2
+  ROOT_ID:
+    type: ROOT
+    id: ROOT_ID
+    children:
+    - GRID_ID
+  GRID_ID:
+    type: GRID
+    id: GRID_ID
+    children:
+    - ROW-0
+    - ROW-1
+    - ROW-N-CEGA4ORQ
+    parents:
+    - ROOT_ID
+  HEADER_ID:
+    id: HEADER_ID
+    type: HEADER
+    meta:
+      text: My home
+  ROW-0:
+    type: ROW
+    id: ROW-0
+    children:
+    - CHART-20
+    - CHART-21
+    - CHART-22
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    meta:
+      background: BACKGROUND_TRANSPARENT
+  CHART-20:
+    type: CHART
+    id: CHART-20
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-0
+    meta:
+      chartId: 20
+      width: 4
+      height: 30
+      sliceName: Today so far ($)
+  CHART-21:
+    type: CHART
+    id: CHART-21
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-0
+    meta:
+      chartId: 21
+      width: 4
+      height: 30
+      sliceName: Transactions today
+  CHART-22:
+    type: CHART
+    id: CHART-22
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-0
+    meta:
+      chartId: 22
+      width: 4
+      height: 60
+      sliceName: My commission, this month and last
+  ROW-1:
+    type: ROW
+    id: ROW-1
+    children:
+    - CHART-23
+    - CHART-24
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    meta:
+      background: BACKGROUND_TRANSPARENT
+  CHART-23:
+    type: CHART
+    id: CHART-23
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-1
+    meta:
+      chartId: 23
+      width: 8
+      height: 60
+      sliceName: My sales this week, by day
+  CHART-24:
+    type: CHART
+    id: CHART-24
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-1
+    meta:
+      chartId: 24
+      width: 4
+      height: 60
+      sliceName: My refunds and chargebacks, last 7 days
+  ROW-N-CEGA4ORQ:
+    children:
+    - CHART-590L570S
+    - CHART-OFMJ2D48
+    - CHART-VNMYO4G6
+    - CHART-9QQHHA9S
+    - CHART-7I8QLF8K
+    id: ROW-N-CEGA4ORQ
+    meta:
+      '0': ROOT_ID
+      background: BACKGROUND_TRANSPARENT
+    type: ROW
+    parents:
+    - ROOT_ID
+    - GRID_ID
+  CHART-590L570S:
+    children: []
+    id: CHART-590L570S
+    meta:
+      chartId: 20
+      height: 50
+      sliceName: Today so far ($)
+      uuid: 5c261818-dccc-455b-bc3b-4e77f10494ba
+      width: 4
+    type: CHART
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-N-CEGA4ORQ
+  CHART-OFMJ2D48:
+    children: []
+    id: CHART-OFMJ2D48
+    meta:
+      chartId: 24
+      height: 50
+      sliceName: My refunds and chargebacks, last 7 days
+      uuid: 968656fd-a8c9-40f4-ac14-4e9bb8b80952
+      width: 4
+    type: CHART
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-N-CEGA4ORQ
+  CHART-VNMYO4G6:
+    children: []
+    id: CHART-VNMYO4G6
+    meta:
+      chartId: 23
+      height: 50
+      sliceName: My sales this week, by day
+      uuid: cd65e34a-6528-42a0-97b9-9afcd1103b2f
+      width: 4
+    type: CHART
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-N-CEGA4ORQ
+  CHART-9QQHHA9S:
+    children: []
+    id: CHART-9QQHHA9S
+    meta:
+      chartId: 22
+      height: 50
+      sliceName: My commission, this month and last
+      uuid: 3fca2b04-2e9a-4d5a-95d8-6ea3e29835aa
+      width: 4
+    type: CHART
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-N-CEGA4ORQ
+  CHART-7I8QLF8K:
+    children: []
+    id: CHART-7I8QLF8K
+    meta:
+      chartId: 21
+      height: 50
+      sliceName: Transactions today
+      uuid: 06cd305b-2901-43cd-bd25-08686a2a1f4c
+      width: 4
+    type: CHART
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-N-CEGA4ORQ
+metadata:
+  color_scheme: supersetColors
+  refresh_frequency: 300
+  native_filter_configuration: []
+  cross_filters_enabled: false
+  timed_refresh_immune_slices: []
+  expanded_slices: {}
+  label_colors: {}
+  shared_label_colors: []
+  map_label_colors: {}
+  color_scheme_domain: []
+theme_uuid: null
+version: 1.0.0

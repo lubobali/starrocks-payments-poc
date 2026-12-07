@@ -1,0 +1,36 @@
+slice_name: Commission owed to agents, last closed month
+description: null
+certified_by: null
+certification_details: null
+viz_type: big_number_total
+params:
+  datasource: 1__table
+  viz_type: big_number_total
+  adhoc_filters:
+  - expressionType: SQL
+    clause: WHERE
+    sqlExpression: month_start = date_trunc('month', CURRENT_DATE()) - INTERVAL 1
+      MONTH
+  row_limit: 1000
+  metric:
+    expressionType: SQL
+    label: Commission ($)
+    sqlExpression: CAST(SUM(commission_cents) AS DECIMAL(38, 2)) / 100
+  y_axis_format: $,.2f
+  header_font_size: 0.3
+  subheader_font_size: 0.125
+query_context: '{"datasource": {"id": 1, "type": "table"}, "force": false, "queries":
+  [{"filters": [], "extras": {"where": "month_start = date_trunc(''month'', CURRENT_DATE())
+  - INTERVAL 1 MONTH", "having": ""}, "row_limit": 1000, "metrics": [{"expressionType":
+  "SQL", "label": "Commission ($)", "sqlExpression": "CAST(SUM(commission_cents) AS
+  DECIMAL(38, 2)) / 100"}], "columns": []}], "form_data": {"datasource": "1__table",
+  "viz_type": "big_number_total", "adhoc_filters": [{"expressionType": "SQL", "clause":
+  "WHERE", "sqlExpression": "month_start = date_trunc(''month'', CURRENT_DATE()) -
+  INTERVAL 1 MONTH"}], "row_limit": 1000, "metric": {"expressionType": "SQL", "label":
+  "Commission ($)", "sqlExpression": "CAST(SUM(commission_cents) AS DECIMAL(38, 2))
+  / 100"}, "y_axis_format": "$,.2f", "header_font_size": 0.3, "subheader_font_size":
+  0.125}, "result_format": "json", "result_type": "full"}'
+cache_timeout: null
+uuid: e26c77cb-5041-4ed3-a979-02624fd23cc4
+version: 1.0.0
+dataset_uuid: 82ec601f-af81-43dc-9afd-40eb81dd4419

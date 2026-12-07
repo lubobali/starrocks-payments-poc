@@ -52,7 +52,29 @@ services:
     mem_limit: 1536m
     restart: unless-stopped
 
+  superset:
+    # Dashboards for finance and agents (card 9.3). Starts only with `make bi-up` (profile bi).
+    # Logs in to StarRocks as pp_bi (IMPERSONATE only) and runs each query as the person looking.
+    # Secrets from .secrets/superset.env (scripts/superset_secrets.py), never in this file.
+    profiles: ["bi"]
+    build: ./superset
+    image: pennyperfect-superset:6.1.0
+    container_name: pennyperfect-superset
+    env_file:
+      - path: .secrets/superset.env
+        required: false  # make up works before make bi-up has written it
+    environment:
+      SERVER_WORKER_AMOUNT: "2"
+    ports:
+      - "127.0.0.1:8089:8088"   # the dashboards, for this Mac only
+    volumes:
+      - superset-home:/app/superset_home
+    depends_on: [starrocks]
+    mem_limit: 1536m
+    restart: unless-stopped
+
 volumes:
+  superset-home:
   fe-meta:
   be-storage:
   fe-log:

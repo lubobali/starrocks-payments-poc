@@ -49,6 +49,7 @@ AGENT_VIEWS = [
 RECENT_DAYS = 35  # sv_my_recent_transactions (card 7.2)
 FIN_VIEWS = ["sv_fin_earnings", "sv_fin_transactions", "sv_fin_reconciliation"]
 RESTRICTED_VIEWS = ["sv_fin_merchant_bank"]
+BI_VIEWS = ["sv_bi_connect"]  # card 9.3: one constant, so Superset's login can open pp_secure
 
 PW = {}
 results: list[tuple[bool, str]] = []
@@ -386,9 +387,11 @@ def test_columns() -> None:
     for line in out.splitlines():
         t, c = line.split("\t")
         cols.setdefault(t, set()).add(c)
-    planned = set(AGENT_VIEWS + FIN_VIEWS + RESTRICTED_VIEWS)
+    planned = set(AGENT_VIEWS + FIN_VIEWS + RESTRICTED_VIEWS + BI_VIEWS)
     check(set(cols) == planned, f"exactly the {len(planned)} planned views",
           str(sorted(cols)))  # fmt: skip
+    for t in BI_VIEWS:
+        check(cols.get(t) == {"ok"}, f"{t} holds only its constant column", str(cols.get(t)))
     for t, cs in cols.items():
         check("card_token" not in cs, f"no card token in {t}")
         if t not in RESTRICTED_VIEWS:
@@ -474,6 +477,36 @@ def test_gateway() -> None:
     check(not ok, "after switching, the session cannot switch to another agent")
 
 
+def test_bi() -> None:
+    """Superset's login (card 9.3): IMPERSONATE only, like the gateway, plus finance targets."""
+    bi = "pp_bi"
+    for view in ("sv_fin_earnings", "sv_fin_reconciliation", "sv_my_merchants",
+                 "sv_fin_merchant_bank"):  # fmt: skip
+        ok, out = run(bi, f"SELECT count(*) FROM pp_secure.{view}")
+        check(not ok, f"pp_bi alone cannot read {view}", out[:80] if ok else "")
+    ok, out = run(bi, "SELECT ok FROM pp_secure.sv_bi_connect")
+    check(ok and out == "1", "pp_bi reads only its constant connect view", out[:80])
+    mine = val(ME, "SELECT count(*) FROM pp_secure.sv_my_merchants")
+    ok, out = run(bi, f'EXECUTE AS "{ME}" WITH NO REVERT; SELECT current_user(); '
+                      "SELECT count(*) FROM pp_secure.sv_my_merchants")  # fmt: skip
+    check(ok and out.splitlines() == [f"'{ME}'@'%'", mine],
+          f"pp_bi as {ME} (Superset's statement) sees exactly {ME}'s merchants", out)  # fmt: skip
+    ok, out = run(bi, f'EXECUTE AS "{ME}" WITH NO REVERT; '
+                      "SELECT count(*) FROM pp_secure.sv_fin_earnings")  # fmt: skip
+    check(not ok, f"pp_bi as {ME} is refused the finance view")
+    ok, out = run(bi, 'EXECUTE AS "finance_demo" WITH NO REVERT; '
+                      "SELECT count(*) FROM pp_secure.sv_fin_merchant_bank")  # fmt: skip
+    check(not ok, "pp_bi as finance_demo is refused the bank-details view")
+    for who in ["finance_admin_demo", "pp_dba", "pp_loader", "root", "pp_mcp_gateway",
+                "security_auditor_demo"]:  # fmt: skip
+        ok, out = run(bi, f"EXECUTE AS {who} WITH NO REVERT")
+        check(not ok, f"pp_bi cannot become {who}")
+    ok, out = run("pp_bi_admin", "SELECT count(*) FROM pp_secure.sv_my_earnings")
+    check(ok and out == "0", "pp_bi_admin (Superset's admin) sees no agent rows", out[:80])
+    ok, out = run("pp_bi_admin", "SELECT count(*) FROM pp_secure.sv_fin_merchant_bank")
+    check(not ok, "pp_bi_admin is refused the bank-details view")
+
+
 # ---------- 9. limits (card 1.4) ----------
 
 RUNAWAY = ("SELECT count(*) FROM pp_secure.sv_my_transactions a "
@@ -538,8 +571,9 @@ def main() -> int:
     test_unknown_and_inactive()
     print("== 7. finance and loader")
     test_staff()
-    print("== 8. MCP gateway")
+    print("== 8. MCP gateway and Superset's login")
     test_gateway()
+    test_bi()
     print("== 9. limits and query profiles")
     test_limits()
     failed = [label for ok, label in results if not ok]

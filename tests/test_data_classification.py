@@ -81,8 +81,11 @@ def test_views_follow_their_audience_rules():
     import check_schema_classification as checker
 
     for name, spec in DOC["views"].items():
-        assert spec["audience"] in {"agent", "finance", "finance_admin"}, name
+        assert spec["audience"] in {"agent", "finance", "finance_admin", "bi"}, name
         assert checker.view_problems(name, spec, DOC["tables"]) == [], name
+        if spec["audience"] == "bi":  # card 9.3: Superset's login may read constants, no table
+            assert spec["sources"] == [], name
+            assert set(spec["derived"].values()) == {"public"}, name
 
 
 def test_bank_account_only_in_the_restricted_view():
