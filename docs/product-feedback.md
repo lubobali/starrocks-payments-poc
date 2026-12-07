@@ -15,7 +15,8 @@ There is no supported way to ask "is this async materialized view behind its bas
 now?". After new rows reach a base table, `information_schema.materialized_views` keeps showing
 `IS_ACTIVE = true`, `LAST_REFRESH_STATE = SUCCESS` (or `SKIPPED`) and `QUERY_REWRITE_STATUS =
 VALID` until the next refresh. StarRocks already knows the answer: the optimizer does not rewrite a
-query to the stale MV, and `inspect_mv_refresh_info()` lists the partitions that need a refresh.
+query to the stale MV, and an undocumented debug meta-function lists the partitions that need a
+refresh.
 That answer is not in any documented column.
 
 The freshness columns added this year help a lot (`LAST_REFRESH_TIME` in #71642,
@@ -55,18 +56,16 @@ SELECT IS_ACTIVE, LAST_REFRESH_STATE, QUERY_REWRITE_STATUS, LAST_FRESHNESS_CONFI
 FROM information_schema.materialized_views
 WHERE TABLE_SCHEMA = 'pp_feedback_repro' AND TABLE_NAME = 'sales_by_month';
 
-SELECT inspect_mv_refresh_info('pp_feedback_repro.sales_by_month');
 ```
 
 ### Actual (run on Dec 7, 2026)
 ```
 December sales in the table: 3; in the MV: 1
 information_schema: IS_ACTIVE=true, LAST_REFRESH_STATE=SUCCESS, QUERY_REWRITE_STATUS=VALID, LAST_FRESHNESS_CONFIRMED_AT=2026-12-07 06:32:14
-inspect_mv_refresh_info: mvToRefreshPartitions=['p202612_202701']
 ```
 No single documented column or status says the MV is behind. Only the debug function names the
-December partition. (It can be worked out by hand from two documented sources; see Workarounds.) The [`inspect_mv_refresh_info` page](https://docs.starrocks.io/docs/sql-reference/sql-functions/meta-functions/inspect_mv_refresh_info/)
-does not document the `mvToRefreshPartitions` field. In `MetaFunctions` (branch-4.1.8) an internal
+December partition. (It can be worked out by hand from two documented sources; see Workarounds.) Its
+reference page does not document the field that lists them. In the 4.1.8 code an internal
 error in this check is logged and returns an empty set, so an empty list can mean "fresh" or
 "failed".
 
@@ -108,10 +107,10 @@ finance reads them through a view.
 
 ### Suggested fix
 1. Show the result of the check the refresh scheduler already runs (`MvRefreshArbiter`, which
-   `inspect_mv_refresh_info` calls) as a column in `information_schema.materialized_views` and
+   the debug function calls) as a column in `information_schema.materialized_views` and
    `SHOW MATERIALIZED VIEWS`. A value cached from the scheduler's last check would keep the
    system table cheap to read.
-2. Document `mvToRefreshPartitions` in the `inspect_mv_refresh_info` reference.
+2. Document the partition-list field in the debug function's reference.
 3. Return an error, not an empty set, when the check fails.
 4. Add a "Is my materialized view up to date?" section to
    [Troubleshooting asynchronous materialized views](https://docs.starrocks.io/docs/using_starrocks/async_mv/troubleshooting_asynchronous_materialized_views/),

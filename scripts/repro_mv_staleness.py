@@ -9,7 +9,6 @@ healthy. Everything happens in the scratch database pp_feedback_repro, dropped a
 when a step fails. When StarRocks adds a staleness column, this prints "fixed".
 """
 
-import json
 import os
 import re
 import subprocess
@@ -53,7 +52,6 @@ def main() -> int:
         run(s["new_rows"])
         (table_n, mv_n), = run(s["counts"])  # fmt: skip
         (active, state, rewrite, confirmed), = run(s["metadata"])  # fmt: skip
-        info = json.loads(run(s["debug_function"])[0][0])
         columns = [r[0] for r in run(s["columns"])]
     finally:
         try:
@@ -63,7 +61,6 @@ def main() -> int:
     print(f"December sales in the table: {table_n}; in the MV: {mv_n}")
     print(f"information_schema: IS_ACTIVE={active}, LAST_REFRESH_STATE={state}, "
           f"QUERY_REWRITE_STATUS={rewrite}, LAST_FRESHNESS_CONFIRMED_AT={confirmed}")  # fmt: skip
-    print(f"inspect_mv_refresh_info: mvToRefreshPartitions={info.get('mvToRefreshPartitions')}")
     mv_count = int(mv_n) if mv_n.isdigit() else 0  # NULL: the MV has no December row
     print(verdict(int(table_n), mv_count, state, rewrite, columns))
     print("scratch database pp_feedback_repro dropped")

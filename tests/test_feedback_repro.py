@@ -20,7 +20,7 @@ def sql_only(text: str) -> str:
 
 def test_steps_in_order_and_cleanup_last():
     assert list(STEPS) == [
-        "setup", "new_rows", "counts", "metadata", "debug_function", "columns", "cleanup",
+        "setup", "new_rows", "counts", "metadata", "columns", "cleanup",
     ]  # fmt: skip
     assert STEPS["cleanup"] == f"DROP DATABASE IF EXISTS {SCRATCH} FORCE;"
 
