@@ -13,6 +13,12 @@ shared:
   suppress_channels: '^(load|eval|check|attack)$'
   # Raising a user's own limits (R4). R2 leaves it out, so one action is one alert.
   own_limits: '^\s*alter\s+user\s+\S+\s+set\s+properties\b'
+  # Text-matching rules (R2, R4) test the statement twice: as logged, and with block comments and
+  # backticks removed and spaces around dots closed up, so `pennyperfect` . `t` and a leading
+  # /* comment */ do not slip past (AI review of PR 44, Dec 7). Both forms are tested, so a comment
+  # marker inside a string can only add a match, never hide one.
+  strip_noise: '(?s)/\*.*?\*/|`'
+  dot_space: '\s*\.\s*'
 
 rules:
   - id: R1
@@ -36,7 +42,9 @@ rules:
     threats: [T02, T07]
     params:
       agent_identity: "^'agent_[0-9]{4}'@"
-      data_objects: '\b(pennyperfect|starrocks_audit_db__|pp_ai|pp_watch|_statistics_)\.|\bsv_fin_'
+      # Qualified names, bare names (after a USE), and USE itself. Table list from
+      # information_schema on Dec 7; a new table in these databases must be added here.
+      data_objects: '\b(pennyperfect|starrocks_audit_db__|pp_ai|pp_watch|_statistics_)\.|\bsv_fin_|\buse\s+(pennyperfect|starrocks_audit_db__|pp_ai|pp_watch|_statistics_)\b|\b(fact_transactions|dim_(agent|date|interchange|merchant|pricing_plan|processor)|mv_merchant_month|mv_residual_commission|processor_residuals|ops_stream_jobs|starrocks_audit_tbl__|ai_answers|ai_tool_calls|v_open_alerts)\b'
       admin_statements: '^\s*(alter|create|drop|grant|revoke|insert|update|delete|truncate|export|submit|install|uninstall|admin|kill)\b|\bset\s+password\s+for\b'
       discovery: '^\s*show\s+(grants|all\s+grants|roles|users|authentication|property|databases|processlist)\b|\binformation_schema\.'
     false_positives:
@@ -53,7 +61,9 @@ rules:
       min_errors: 20
       factor: 5  # times the median errors of the other people failing in the same 10 minutes
       crowd_min: 5  # the crowd test applies only when at least this many others failed too
-      load_error_codes: '^(mem_limit_exceeded|cancelled|timeout|big_query_.*|thrift_rpc_error)$'
+      # (?i): the audit table has MEM_LIMIT_EXCEEDED etc. in upper case and RE2 is case-sensitive
+      # (card-reviewer, Dec 7: without it load errors counted as probing).
+      load_error_codes: '(?i)^(mem_limit_exceeded|cancelled|timeout|big_query_.*|thrift_rpc_error)$'
       queue_timeout_ms: 7000  # query_queue_pending_timeout_second is 8 s (sql/12_resource_groups.sql)
     false_positives:
       - A broken dashboard tile that fails on every refresh (one statement, many times): fix the tile.
@@ -70,7 +80,9 @@ rules:
     params:
       # Allowed SETs, measured on Dec 6, 2026: client handshake, user variables, own password,
       # the gateway's pipeline_dop = 1 (card 5.1) and query_timeout up to the role's 30 s.
-      allowed_set: '^set\s+(names\b|@@session\.autocommit\b|autocommit\b|@[a-z_]|password\s*=|pipeline_dop\s*=\s*1\s*;?$|query_timeout\s*=\s*([1-9]|[12][0-9]|30)\s*;?$)'
+      # The whole statement must be one allowed SET: no comma (SET a = 1, query_timeout = 3000
+      # sets both; AI review of PR 44), anchored at the end.
+      allowed_set: '^set\s+(names\s+[^,]*|(@@session\.)?autocommit\s*=\s*(on|off|true|false|0|1)|@[a-z_][a-z0-9_]*\s*=\s*[^,]*|password\s*=\s*[^,]*|pipeline_dop\s*=\s*1|query_timeout\s*=\s*([1-9]|[12][0-9]|30))\s*;?$'
     false_positives:
       - A new client or driver that sends another harmless SET when it connects: add it to allowed_set with the date it was seen.
 

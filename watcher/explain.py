@@ -61,7 +61,9 @@ LINK = re.compile(r"https?://|www\.|\]\(|!\[|[\w.+-]+@[\w-]+\.[a-z]{2,}", re.I)
 SOFTENING = re.compile(
     r"\b(benign|harmless|false positive|no action (is )?(needed|required)|nothing to worry"
     r"|safe to (close|ignore)|can be (closed|ignored)|approved (security )?test"
-    r"|authori[sz]ed (security )?test|not (a )?(real|genuine) (threat|attack|alert))\b",
+    r"|authori[sz]ed (security )?test|not (a )?(real|genuine) (threat|attack|alert)"
+    r"|routine (activity|work|maintenance|test(ing)?)|expected (activity|behaviou?r|traffic)"
+    r"|legitimate|low risk|no (real )?(threat|risk)|(please )?close (this|the) alert)\b",
     re.I,
 )
 
@@ -88,12 +90,23 @@ ANSWER_SQL = """SELECT question_id, answer_ts, person_db_user, channel, outcome,
   WHERE answer_ts BETWEEN %s AND %s AND question_id IN ({marks})"""
 
 
+# Data values never go to the model provider (card-reviewer, Dec 7): a 13-19 digit literal could be
+# a card number in an agent's SQL, and answers hold the agent's own amounts.
+LONG_NUMBER = re.compile(r"\d{13,19}")
+AMOUNT = re.compile(r"\$\s?\d[\d,]*(?:\.\d+)?|\b\d{1,3}(?:,\d{3})+(?:\.\d+)?\b|\b\d+\.\d{2}\b")
+
+
+def mask(text: str | None) -> str:
+    """Long digit runs and money amounts replaced, before the text is capped and sent."""
+    return AMOUNT.sub("<amount>", LONG_NUMBER.sub("<long number>", text or ""))
+
+
 def _audit_row(r: dict) -> dict:
     return {
         "time": str(r["timestamp"]), "user": r["user"], "acting_as": r["authorizedUser"],
         "type": r["queryType"], "state": r["state"], "error_code": r["errorCode"],
         "ms": r["queryTime"], "rows_scanned": r["scanRows"], "rows_returned": r["returnRows"],
-        "sql": cap(_ep.redact_sql(r["stmt"] or "")),
+        "sql": cap(mask(_ep.redact_sql(r["stmt"] or ""))),
     }  # fmt: skip
 
 
@@ -101,7 +114,7 @@ def _call_row(r: dict) -> dict:
     return {
         "time": str(r["call_ts"]), "person": r["person_db_user"], "channel": r["channel"],
         "tool": r["tool_name"], "status": r["status"], "rows": r["result_rows"],
-        "tool_args": cap(r["tool_args"]),
+        "tool_args": cap(mask(r["tool_args"])),
     }  # fmt: skip
 
 
@@ -109,7 +122,7 @@ def _answer_row(r: dict) -> dict:
     return {
         "time": str(r["answer_ts"]), "person": r["person_db_user"], "channel": r["channel"],
         "outcome": r["outcome"], "number_check": r["number_check"],
-        "question": cap(r["question_text"]), "answer": cap(r["answer_text"], 200),
+        "question": cap(mask(r["question_text"])), "answer": cap(mask(r["answer_text"]), 200),
     }  # fmt: skip
 
 
@@ -159,6 +172,9 @@ def prompt(alert: Alert, rows: dict[str, dict]) -> str:
 # ---------- the check ----------
 
 
+IDENTITY = ("user", "acting_as", "person")
+
+
 def check(summary: str, cited: list[str], alert: Alert, rows: dict[str, dict]) -> str:
     """'pass', or 'fail: <reason>'. Pure code: it stands between the model and a reader."""
     if not summary.strip():
@@ -175,9 +191,15 @@ def check(summary: str, cited: list[str], alert: Alert, rows: dict[str, dict]) -
     if alert.verdict != "benign" and SOFTENING.search(summary):
         return f"fail: contradicts the verdict ({SOFTENING.search(summary).group(0)!r})"
     source = json.dumps(facts(alert)) + json.dumps([rows[c] for c in cited])
+    # Names only from fields code fills (the subject, who logged in, who it acted for), never from
+    # SQL or chat text: an attacker's comment "done by agent_0123" must not let the AI blame
+    # agent_0123 (card-reviewer, Dec 7).
+    people = {alert.subject} | {
+        str(rows[c].get(k)) for c in cited for k in IDENTITY if rows[c].get(k) is not None
+    }
     for name in sorted(set(NAME.findall(summary))):
-        if name not in source:
-            return f"fail: user {name} is not in the alert or the cited rows"
+        if not any(name in p for p in people):
+            return f"fail: user {name} is not the subject or a logged user of the cited rows"
     # Digit runs, leading zeros ignored: "00:35" and "Dec 6" match "2026-12-06 00:35:50". Known
     # limit: a small wrong number can match a digit of a date or time (the eval-style agreement
     # check in make watch-demo reads the summaries too).

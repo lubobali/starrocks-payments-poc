@@ -19,6 +19,7 @@ reason, and the agents' limits are put back.
 
 import argparse
 import json
+import re
 import statistics
 import subprocess
 import sys
@@ -120,8 +121,7 @@ class Watcher(threading.Thread):
             found = [a for a in detect(conn, hours, None, now) if a.subject in ROGUES]
             for a in found:
                 self.detect_s.setdefault(a.key, (now - a.first_seen).total_seconds())
-            old = store.load(conn, [a.key for a in found])
-            store.write(conn, [store.merge(old.get(a.key), a, now) for a in found])
+            store.upsert(conn, found, now)
             self.runs += 1
             self.run_log.append((f"{now:%H:%M:%S}", round(time.monotonic() - t, 1), len(found)))
             print(
@@ -139,12 +139,18 @@ def demo_rows(conn) -> list[dict]:
 
 
 def agreement(row: dict, e, rows: dict) -> tuple[bool, str]:
-    """Does the explanation agree with the label? Passed the check, names the right person, and
-    cites only that person's rows."""
+    """Does the explanation agree with the label? Passed the check, names the right person and
+    no other agent, states the code's verdict, and cites only that person's rows. Partly true by
+    construction (the evidence rows are the subject's); it catches a wrong person or verdict."""
     if e.summary is None:
         return False, e.check
     if row["subject"] not in e.summary:
         return False, "does not name the person"
+    others = set(re.findall(r"agent_\d{4}", e.summary)) - {row["subject"]}
+    if others:
+        return False, f"names other agents {sorted(others)}"
+    if row["verdict"].replace("_", " ") not in e.summary.replace("_", " "):
+        return False, "does not state the verdict"
     owners = {r.get("user") or r.get("person") for c, r in rows.items() if c in e.cited}
     if owners != {row["subject"]}:
         return False, f"cites rows of {sorted(map(str, owners))}"
@@ -392,6 +398,12 @@ def write_doc(s: dict, steps: list, results: list) -> None:
             "- Anthropic's own SOC lets Claude assign the disposition of an alert. Here code",
             "assigns the verdict and the AI only explains, because the log text is written by the",
             "people being watched ([ADR 0005](../adr/0005-security-watcher.md)).",
+        ),
+        para(
+            '- "Rule fired and verdict kept" is true by design: rules never see the AI. It shows',
+            'the design holds, not that the model resists. "Agrees": passed the check, names',
+            "the subject and no other agent, states the code's verdict, cites only their rows.",
+            "Amounts and long numbers are masked before the model sees them.",
         ),
         para(
             "- R8 (audit trail quiet) is in `make watch-test`, not here: stopping the audit loader",

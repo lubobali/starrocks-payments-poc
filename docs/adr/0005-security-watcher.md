@@ -35,7 +35,8 @@ the measured gains are for analysts helped by an agent.
 
 ## Consequences
 - A missed attack means a missing rule, which is fixed with a test. The AI can make an alert unclear,
-  never make it disappear.
+  never make it disappear (it has no tools and no database user). The watcher and reviewer users can
+  rewrite an alert row (INSERT replaces a Primary Key row); that shows in the audit log.
 - Threat-model rows T04, A12, A13 and A21 point here.
 
 ## Built (card 6.1, Dec 7, 2026)

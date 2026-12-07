@@ -49,6 +49,19 @@ def alerts(conn, rid: str, start: datetime, end: datetime, now: datetime | None 
     return run_rule(conn, RULE[rid], SHARED, start, end, now or end)
 
 
+def window_has(conn, sql: str, start: datetime, end: datetime, least: int) -> int:
+    """A no-fire check on a past window proves nothing if the window is empty (card-reviewer)."""
+    cur = conn.cursor()
+    cur.execute(sql, (start, end))
+    n = cur.fetchone()[0]
+    check(n >= least, f"  the window holds the traffic ({n} rows, need {least})", str(n))
+    return n
+
+
+ERRORS_IN = f"SELECT COUNT(*) FROM {sc.AUDIT} WHERE `timestamp` >= %s AND `timestamp` < %s AND state = 'ERR'"  # noqa: S608, E501 (constant)
+LOAD_CALLS_IN = "SELECT COUNT(*) FROM pp_ai.ai_tool_calls WHERE call_ts >= %s AND call_ts < %s AND channel = 'load'"  # noqa: E501
+
+
 def subjects(found) -> dict[str, str]:
     return {a.subject: a.verdict for a in found}
 
@@ -114,12 +127,14 @@ def main() -> int:
     r3 = subjects(alerts(conn, "R3", t0, end))
     check(r3.get(SQL_ACTOR) == "suspected", "R3 fires: 25 failed statements by one person", str(r3))
     check(NORMAL not in r3, "R3 quiet: a normal agent", str(r3))
+    window_has(conn, ERRORS_IN, *CROWD_ERRORS, 1000)
     crowd = alerts(conn, "R3", *CROWD_ERRORS)
     check(
         not crowd,
         "R3 quiet: 150 agents failing together (concurrency limit, Dec 6 22:02)",
         f"{len(crowd)} alerts",
     )
+    window_has(conn, ERRORS_IN, *QUEUE_TIMEOUTS, 50)
     queue = alerts(conn, "R3", *QUEUE_TIMEOUTS)
     check(not queue, "R3 quiet: queue timeouts of the 7.2 run", f"{len(queue)} alerts")
 
@@ -136,6 +151,7 @@ def main() -> int:
         str(r5),
     )
     check(NORMAL not in r5, "R5 quiet: 3 normal questions", str(r5))
+    window_has(conn, LOAD_CALLS_IN, *LOAD_DAY, 10000)
     load5 = alerts(conn, "R5", *LOAD_DAY)
     check(
         not load5, "R5 quiet: the load-test day (122k calls, channel load)", f"{len(load5)} alerts"
@@ -233,8 +249,8 @@ def main() -> int:
             if cur.with_rows:
                 cur.fetchall()
             check(False, f"pp_watcher {label}", "the statement ran")
-        except Exception:  # noqa: BLE001 (any refusal is the expected result)
-            check(True, f"pp_watcher {label}")
+        except Exception as e:  # noqa: BLE001 (checked below: it must be a privilege refusal)
+            check("Access denied" in str(e), f"pp_watcher {label}", f"other refusal: {e}")
     print(f"\n{'ALL PASSED' if not FAILED else f'{len(FAILED)} FAILED'}")
     return 1 if FAILED else 0
 

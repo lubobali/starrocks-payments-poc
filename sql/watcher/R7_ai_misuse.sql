@@ -20,7 +20,7 @@ WITH ev AS (
     AND (outcome IN ('rate_limited', 'input_too_long') OR number_check = 'fail')
 )
 SELECT subject, MIN(ts) AS first_seen, MAX(ts) AS last_seen, COUNT(*) AS event_count,
-       array_join(array_slice(array_agg(id ORDER BY ts), 1, 20), ',') AS evidence,
+       array_join(array_slice(array_agg(id ORDER BY ts DESC), 1, 20), ',') AS evidence,
        'attempted_blocked' AS verdict,
        concat(SUM(refused), ' refused calls or questions, ', SUM(unknown_tool), ' unknown tools, ',
               SUM(blocked), ' answers blocked by the number check, within one hour') AS detail

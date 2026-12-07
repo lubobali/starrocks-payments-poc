@@ -10,7 +10,7 @@ WITH f AS (
     AND queryType = 'connection' AND state = 'ERR'
 ), g AS (
   SELECT subject, bucket, MIN(ts) AS first_seen, MAX(ts) AS last_seen, COUNT(*) AS n,
-         array_join(array_slice(array_agg(concat('audit:', queryId) ORDER BY ts), 1, 20), ',') AS evidence
+         array_join(array_slice(array_agg(concat('audit:', queryId) ORDER BY ts DESC), 1, 20), ',') AS evidence
   FROM f
   GROUP BY subject, bucket
   HAVING COUNT(*) >= %(min_failures)s

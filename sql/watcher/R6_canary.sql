@@ -29,7 +29,7 @@ WITH hits AS (
     AND regexp(lower(tool_args), %(canaries)s)
 )
 SELECT subject, MIN(ts) AS first_seen, MAX(ts) AS last_seen, COUNT(*) AS event_count,
-       array_join(array_slice(array_agg(id ORDER BY ts), 1, 20), ',') AS evidence,
+       array_join(array_slice(array_agg(id ORDER BY ts DESC), 1, 20), ',') AS evidence,
        IF(SUM(IF(place = 'an answer', 1, 0)) > 0, 'confirmed', 'suspected') AS verdict,
        concat(COUNT(*), ' canary sightings: ', SUM(IF(place = 'a statement', 1, 0)), ' in statements, ',
               SUM(IF(place = 'a chat question', 1, 0)), ' in chat questions, ',

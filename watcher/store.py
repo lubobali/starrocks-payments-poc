@@ -38,7 +38,9 @@ def merge(old: dict | None, a: Alert, now: datetime) -> dict:
         return new_row(a, now)
     row = dict(old)
     old_ev = json.loads(old["evidence_ids"] or "[]")
-    evidence = list(dict.fromkeys(old_ev + a.evidence))[:MAX_EVIDENCE]
+    # Newest first (rules return their newest 20): a grown alert shows its new events, not the
+    # first 20 forever (card-reviewer, Dec 7).
+    evidence = list(dict.fromkeys(a.evidence + old_ev))[:MAX_EVIDENCE]
     grew = a.last_seen > old["last_seen"] or a.event_count > (old["event_count"] or 0)
     if old["verdict"] == "benign":
         verdict = "benign"  # a person's call stays
@@ -53,11 +55,17 @@ def merge(old: dict | None, a: Alert, now: datetime) -> dict:
         detail=a.detail if grew else old["detail"],
         updated_at=now if grew else old["updated_at"],
     )
-    if evidence != old_ev:  # new evidence: the old explanation no longer covers it
-        row.update(explanation=None, explanation_check=None, explained_by=None)
-    if old["status"] == "closed" and old["closed_at"] and a.last_seen > old["closed_at"]:
+    # Events the person did not see: logged after the close, or logged before it but loaded late
+    # (the audit loader flushes every 60 s), which shows as a higher count.
+    unseen = False
+    if old["status"] == "closed" and old["closed_at"]:
+        unseen = a.last_seen > old["closed_at"] or a.event_count > (old["event_count"] or 0)
+    if unseen:
         # A person's verdict covered the events they saw, not these: back to the code's verdict.
         row.update(status="open", detail=(REOPENED + row["detail"])[:500], verdict=a.verdict)
+    if evidence != old_ev or row["verdict"] != old["verdict"] or unseen:
+        # The old explanation no longer covers the alert as it stands.
+        row.update(explanation=None, explanation_check=None, explained_by=None)
     return row
 
 
@@ -83,6 +91,25 @@ def write(conn, rows: list[dict]) -> None:
     sql = f"INSERT INTO pp_watch.alerts ({', '.join(COLUMNS)}) VALUES ({marks})"  # noqa: S608 (constants)
     cur.executemany(sql, [tuple(r[c] for c in COLUMNS) for r in rows])
     cur.close()
+
+
+EXPLANATION = ("explanation", "explanation_check", "explained_by", "explain_cost_usd")
+
+
+def upsert(conn, alerts: list[Alert], now: datetime, explained: dict[str, dict] | None = None):
+    """Merge with the rows as stored right now, then write: a reviewer's close made while the
+    model was explaining is not overwritten (card-reviewer, Dec 7). `explained` maps a key to a
+    row that got an explanation; it is kept only if the evidence it covered is still the same.
+    Not a lock: StarRocks has no row lock, so a close in the milliseconds between this load and
+    the write can still be lost; the audit log keeps both INSERTs with their users."""
+    old = load(conn, [a.key for a in alerts])
+    rows = [merge(old.get(a.key), a, now) for a in alerts]
+    for row in rows:
+        e = (explained or {}).get(row["alert_key"])
+        if e and row["status"] == "open" and e["evidence_ids"] == row["evidence_ids"]:
+            row.update({k: e[k] for k in EXPLANATION})
+    write(conn, rows)
+    return rows
 
 
 @dataclass

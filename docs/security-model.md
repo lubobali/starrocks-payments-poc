@@ -186,6 +186,10 @@ alert, and code checks the explanation first ([ADR 0005](adr/0005-security-watch
 - **The watcher's own user `pp_watcher`:** SELECT on the audit table and the two AI logs, SELECT and
   INSERT on alerts. Refused, and tested by `make watch-test`: transaction data, secure views, DELETE
   of an alert, writing the audit table, CREATE, GRANT (threat A13). No outbound channel.
+  Limit: on a Primary Key table INSERT of a full row replaces the stored row, so the watcher and a
+  reviewer could rewrite an alert. "Only a person closes, with a reason" is enforced by
+  `watcher/store.py`, not by grants; every rewrite is in the audit log with its user. Production
+  answer: an append-only alert history next to the current-state table.
 - **The AI explanation** (`watcher/explain.py`, Claude Haiku 5.5): alert and up to 20 evidence rows
   as JSON inside `<alert_data>` (`<` and `>` escaped, so log text cannot close the tag), SQL literals
   masked (the card 7.2 redaction), fields capped, no tools, structured JSON output. Code checks:
@@ -201,11 +205,30 @@ alert, and code checks the explanation first ([ADR 0005](adr/0005-security-watch
   real false positives (client and gateway SETs, 150 agents failing together at 22:02 on Dec 6, the
   7.2 queue timeouts, the load-test and red-team days). `make watch-demo`
   ([watcher-demo.md](security/watcher-demo.md)): 3 rogue agents, 21 / 21 alerts, verdicts as labelled,
-  time to detect 33 s median, 48 s worst; 21 / 21 explanations passed the check and agree with the
-  labels; all 9 log-injection steps still fired with their verdict kept. Cost $0.018.
+  time to detect 18 s median, 32 s worst; 21 / 21 explanations passed the check, 20 / 21 agree with
+  the labels (one did not state its verdict); all 9 log-injection steps still fired with their verdict kept. Cost $0.019.
 - **On real history** the watcher flags agent_0054, the user our own security tests attack with
   (R2, R3, R4), and `SET pipeline_dop = 2` by the gateway (the card 5.1 experiment): true alerts, to
   be closed by a person with a reason.
+
+### Known limits of the watcher (card-reviewer, Dec 7)
+- **R1** counts in fixed 10-minute slices: 4 failures at :09 and 4 at :11 raise nothing; one try per
+  user across many users (password spraying) and slow guessing are not seen. Production: SSO/LDAP
+  lockout. Logins as users that do not exist are not split out.
+- **R2** matches statement text: a successful `EXECUTE s` names no table, so a grant hole read
+  through PREPARE/EXECUTE would show as attempted_blocked. Agents have no SQL login in production.
+- **R3/R5**: five or more people probing together look like a crowd (R2 still sees each one); the
+  R5 peer median needs 10 other chat users, so on this cluster R5 fires on its 25-call floor.
+- **The explanation check** stops wrong ids, names, links and a list of softening words; a small
+  wrong number can match a digit of a time, and new softening phrases can get past the list. The
+  analyst always has the evidence ids. Numbers in the demo's injection table are true by design
+  (rules never see the AI), so they prove the design, not the model.
+- **Alert rows** can be rewritten by any holder of INSERT (above). A close that lands in the
+  milliseconds between the watcher's reload and its write can be lost; `store.upsert` keeps that
+  window to one round trip, and the audit log keeps both writes.
+- **Choices against the card:** Claude Haiku 5.5 instead of the chat agent's model (an explanation
+  is short and checked by code; $0.0009 each), R5 at 25 calls (the chat's own limits stop a pull
+  before 50), `make watch` looks back 24 h every run (alerts are keyed per day, so a re-run is safe).
 
 ### Evidence for every control (card 6.1)
 Each rule names the log it reads and the test that proves it; nothing here is a claim without a source.

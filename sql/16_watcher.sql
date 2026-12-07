@@ -48,8 +48,11 @@ FROM pp_watch.alerts
 WHERE status = 'open';
 
 -- The watcher reads its two sources and writes alerts. Nothing else: no data tables, no secure
--- views, no DDL (threat A13, a security agent acting outside its task). No DELETE: an alert
--- cannot disappear.
+-- views, no DDL (threat A13, a security agent acting outside its task). No DELETE, but on a Primary
+-- Key table INSERT of a full row replaces the stored one: a holder of INSERT (the watcher, a
+-- reviewer) could rewrite an alert. The reason rule and "keep a close" live in watcher/store.py,
+-- a process guarantee, not a privilege one (AI review of PR 44). The audit table keeps every such
+-- INSERT with its user, so a rewrite is visible; production answer: an append-only history table.
 CREATE ROLE IF NOT EXISTS pp_watcher;
 GRANT SELECT ON TABLE starrocks_audit_db__.starrocks_audit_tbl__ TO ROLE pp_watcher;
 GRANT SELECT ON TABLE pp_ai.ai_tool_calls TO ROLE pp_watcher;

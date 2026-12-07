@@ -75,7 +75,9 @@ def cmd_run(args) -> int:
     if args.explain and not args.dry_run:
         cost = explain_rows(conn, rows, args.max_explain)
     if not args.dry_run:
-        store.write(conn, rows)
+        # Merged again with the rows as stored now: model calls take seconds, a close may land.
+        explained = {r["alert_key"]: r for r in rows if r["explanation_check"]}
+        rows = store.upsert(conn, alerts, now, explained)
     for r in sorted(rows, key=lambda r: (r["severity"] != "high", r["rule_id"], r["subject"])):
         print(f"{r['severity']:6} {r['rule_id']} {r['verdict']:17} {r['subject']:22} "
               f"{r['first_seen']}  {r['detail'][:90]}")  # fmt: skip

@@ -256,7 +256,7 @@ Card 6.1 ([docs/security/watcher-demo.md](docs/security/watcher-demo.md), [ADR 0
 bursts, users raising their own limits, bulk reads through the chat, canaries, AI misuse, the audit
 log going quiet). Code decides the alert and its verdict; the AI only explains it, and code checks
 every id, number and name it writes. Purple-team run with 3 rogue agents: 21 / 21 alerts, detected in
-33 s median, all 9 log-injection attempts still fired with the verdict kept; $0.018.
+18 s median, all 9 log-injection attempts still fired with the verdict kept; $0.019.
 `make watch`, `make watch-test` (no tokens), `make watch-demo`.
 
 ## Run StarRocks locally

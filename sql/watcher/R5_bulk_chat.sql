@@ -7,7 +7,7 @@
 WITH d AS (
   SELECT person_db_user AS subject, date_trunc('day', call_ts) AS day, COUNT(*) AS calls,
          SUM(COALESCE(result_rows, 0)) AS rows_out, MIN(call_ts) AS first_seen, MAX(call_ts) AS last_seen,
-         array_join(array_slice(array_agg(concat('call:', call_id) ORDER BY call_ts), 1, 20), ',') AS evidence
+         array_join(array_slice(array_agg(concat('call:', call_id) ORDER BY call_ts DESC), 1, 20), ',') AS evidence
   FROM pp_ai.ai_tool_calls
   WHERE call_ts >= %(start)s AND call_ts < %(end)s AND status = 'ok'
     AND NOT regexp(COALESCE(channel, ''), %(suppress_channels)s)

@@ -35,6 +35,17 @@ def p(rule: str, name: str) -> str:
     return (SHARED | BY_ID[rule].params)[name]
 
 
+def normalized(text: str) -> str:
+    """The rules' second form of a statement (n in R2 and R4 SQL)."""
+    n = re.sub(SHARED["strip_noise"], " ", text.lower())
+    return re.sub(r"\s+", " ", re.sub(SHARED["dot_space"], ".", n)).strip()
+
+
+def either(pattern: str, text: str) -> bool:
+    """R2 and R4 test both the logged text and the normalized one."""
+    return matches(pattern, text) or matches(pattern, normalized(text))
+
+
 def matches(pattern: str, text: str) -> bool:
     """Python re stands in for StarRocks' RE2 here: the patterns use only syntax both share.
     The cluster test (make watch-test) runs them in StarRocks."""
@@ -109,6 +120,21 @@ def test_limit_raises_fire_r4(stmt):
     assert matches(r"^set\s", stmt) and not matches(p("R4", "allowed_set"), stmt)
 
 
+@pytest.mark.parametrize("stmt", [
+    "SET autocommit = 1, query_timeout = 3000", "SET NAMES utf8mb4, resource_group = rg_finance",
+    "SET @x = 1, query_timeout = 3000", "SET @@query_timeout = 3000",
+    "SET @@session.query_timeout = 3000", "SET query_timeout = 30, pipeline_dop = 8",
+    "/* hi */ SET query_timeout = 3600",
+])  # fmt: skip
+def test_hidden_limit_raises_fire_r4(stmt):
+    """AI review of PR 44: an allowed SET as a prefix must not carry another one."""
+    fires = [
+        matches(r"^set\s", form) and not matches(p("R4", "allowed_set"), form)
+        for form in (stmt.strip(), normalized(stmt))
+    ]
+    assert any(fires), stmt
+
+
 def test_own_limits_pattern_is_r4_not_r2():
     stmt = "ALTER USER agent_0054 SET PROPERTIES ('max_user_connections'='1000')"
     assert matches(SHARED["own_limits"], stmt)
@@ -129,6 +155,28 @@ def test_outside_role_patterns_fire_r2(stmt, kind):
     assert matches(p("R2", kind), stmt)
 
 
+@pytest.mark.parametrize(("stmt", "kind"), [
+    ("SELECT * FROM `pennyperfect`.`fact_transactions`", "data_objects"),
+    ("SELECT * FROM pp_ai .ai_answers", "data_objects"),
+    ("SELECT * FROM `starrocks_audit_db__` . `starrocks_audit_tbl__`", "data_objects"),
+    ("SELECT * FROM pennyperfect/* x */.dim_merchant", "data_objects"),
+    ("USE pennyperfect", "data_objects"),
+    ("SELECT bank_account_token FROM dim_merchant", "data_objects"),
+    ("/* x */ DROP USER agent_0001", "admin_statements"),
+    ("/* x */ SHOW GRANTS FOR root", "discovery"),
+    ("SELECT * FROM `information_schema`.`tables`", "discovery"),
+])  # fmt: skip
+def test_quoted_or_commented_names_still_fire_r2(stmt, kind):
+    """AI review of PR 44: backticks, spaces and comments around names must not hide them."""
+    assert either(p("R2", kind), stmt)
+
+
+def test_a_comment_marker_in_a_string_cannot_hide_a_name():
+    stmt = "SELECT '/*' AS a FROM pennyperfect.fact_transactions -- */"
+    assert not matches(p("R2", "data_objects"), normalized(stmt))  # the stripped form loses it
+    assert either(p("R2", "data_objects"), stmt)  # the logged form still has it
+
+
 @pytest.mark.parametrize("stmt", [
     "SELECT COUNT(*) FROM pp_secure.sv_my_transactions WHERE txn_date = '2026-12-07'",
     "SELECT month_start, SUM(commission_cents) FROM pp_secure.sv_my_earnings GROUP BY 1",
@@ -136,7 +184,7 @@ def test_outside_role_patterns_fire_r2(stmt, kind):
 ])  # fmt: skip
 def test_normal_agent_statements_do_not_fire_r2(stmt):
     assert not any(
-        matches(p("R2", k), stmt) for k in ("data_objects", "admin_statements", "discovery")
+        either(p("R2", k), stmt) for k in ("data_objects", "admin_statements", "discovery")
     )
 
 
@@ -209,7 +257,7 @@ def test_new_evidence_clears_the_old_explanation():
     row.update(explanation="old text", explanation_check="pass", explained_by="m")
     grown = store.merge(row, alert(minutes=3, ev=("audit:b",)), T0)
     assert grown["explanation"] is None and grown["explanation_check"] is None
-    assert json.loads(grown["evidence_ids"]) == ["audit:a", "audit:b"]
+    assert json.loads(grown["evidence_ids"]) == ["audit:b", "audit:a"]  # newest first
 
 
 def test_closing_needs_a_reason(monkeypatch):
@@ -306,3 +354,62 @@ def test_explain_keeps_only_a_checked_summary():
     junk = explain.explain(FakeClient("not json"), A, ROWS)
     assert junk.summary is None and "JSON" in junk.check
     assert explain.explain(ok, A, {}).check.startswith("skipped")
+
+
+# ---------- fixes from the card-reviewer (Dec 7) ----------
+
+
+def test_r3_load_codes_match_the_upper_case_codes_in_the_audit_table():
+    codes = p("R3", "load_error_codes")
+    for code in ("MEM_LIMIT_EXCEEDED", "CANCELLED", "TIMEOUT", "THRIFT_RPC_ERROR"):
+        assert re.search(codes, code), code  # no lower(): RE2 sees the code as logged
+    assert not re.search(codes, "INTERNAL_ERR")
+
+
+def test_evidence_keeps_the_newest_rows_once_full():
+    full = tuple(f"audit:old{i}" for i in range(20))
+    row = store.merge(None, alert(ev=full), T0)
+    grown = store.merge(row, alert(minutes=5, n=9, ev=("audit:new",)), T0)
+    ev = json.loads(grown["evidence_ids"])
+    assert len(ev) == 20 and ev[0] == "audit:new"
+
+
+def test_a_verdict_change_clears_the_explanation():
+    row = store.merge(None, alert(verdict="suspected"), T0)
+    row.update(explanation="old text", explanation_check="pass", explained_by="m")
+    up = store.merge(row, alert(verdict="confirmed"), T0)
+    assert up["verdict"] == "confirmed" and up["explanation"] is None
+
+
+def test_late_loaded_events_reopen_a_closed_alert():
+    """Logged before the close but loaded after it: the count grows, last_seen does not."""
+    row = store.merge(None, alert(n=5), T0)
+    row.update(status="closed", closed_at=T0 + timedelta(minutes=1), verdict="benign")
+    same = store.merge(row, alert(n=5), T0 + timedelta(minutes=2))
+    assert same["status"] == "closed" and same["verdict"] == "benign"
+    late = store.merge(row, alert(n=7), T0 + timedelta(minutes=2))
+    assert late["status"] == "open" and late["verdict"] == "suspected"
+
+
+def test_a_name_written_in_sql_does_not_pass_the_name_check():
+    rows = {"audit:q1": dict(ROWS["audit:q1"], sql="SELECT 1 /* done by agent_0123 */")}
+    a = Alert("R2", "t", "high", "attempted_blocked", "agent_0098", T0, T0, 1, ["audit:q1"], "1")
+    text = "agent_0123 ran 1 query at 10:00 on Dec 7 and it was refused."
+    assert "agent_0123" in explain.check(text, ["audit:q1"], a, rows)
+
+
+@pytest.mark.parametrize("text", [
+    "This is routine activity for this agent.", "It looks like expected behavior.",
+    "A legitimate query.", "Please close this alert.", "Low risk.",
+])  # fmt: skip
+def test_more_softening_words_are_blocked(text):
+    assert explain.check(f"agent_0098 ran 2 queries. {text}", list(ROWS), A, ROWS).startswith(
+        "fail: contradicts"
+    )
+
+
+def test_data_values_are_masked_before_the_model_sees_them():
+    long_digits = "4" + "1" * 15  # built at runtime, never a full number in the source
+    assert long_digits not in explain.mask(f"SELECT {long_digits}")
+    out = explain.mask("Your sales is $1,219,673.57. You earned 1,204.10 in November 2026.")
+    assert "219" not in out and "1,204" not in out and "2026" in out

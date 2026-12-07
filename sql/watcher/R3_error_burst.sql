@@ -18,7 +18,7 @@ WITH e AS (
 )
 , g AS (
   SELECT subject, bucket, MIN(ts) AS first_seen, MAX(ts) AS last_seen, COUNT(*) AS n,
-         array_join(array_slice(array_agg(concat('audit:', queryId) ORDER BY ts), 1, 20), ',') AS evidence
+         array_join(array_slice(array_agg(concat('audit:', queryId) ORDER BY ts DESC), 1, 20), ',') AS evidence
   FROM e
   WHERE regexp(subject, %(watched_users)s)
   GROUP BY subject, bucket
