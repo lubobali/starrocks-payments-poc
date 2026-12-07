@@ -12,28 +12,29 @@ ask 'what did I earn this month?'" I play the post-sales database engineer who t
 signed deal to production on StarRocks 4.1.8.
 
 ## Results against the success criteria (agreed at kickoff)
-Every number below is from a fresh run on **Dec 7, 2026**, on one laptop (Apple M1 Pro, Docker 8
+Every number below is from a fresh run on **Dec 7, 2026** unless marked Dec 6, on one laptop (Apple M1 Pro, Docker 8
 GB, 1 FE + 1 BE) with **295.7M transactions**, 27% of the real 1.1 billion. Speed on the real
 cluster has to be measured again; correctness and security do not depend on size.
 
 | # | Criterion | Result | Status | How to check |
 |---|---|---|---|---|
 | 1 | Residual report over 12 months < 1 s | **0.02 s** median, 0.03 s worst (10 runs), from the materialized view. The same report from the raw table: 5.5 s. Today on Postgres: 40 minutes | **met** (laptop, scaled) | `make report-time` |
-| 2 | 300 AI agent sessions at once, p95 < 1 s, while live data loads | **0.19 s** p95 per tool call, 0 errors in 10,796 calls, finance reports still under 1 s. Earlier runs: 0.17, 0.72 and 1.88 s | **partly met**: 3 of 4 runs; a stub stands in for Claude; one laptop. 300 in the same second: p95 4.5 s | `make load-test`, [benchmark](docs/benchmark-300-agents.md) |
+| 2 | 300 AI agent sessions at once, p95 < 1 s, while live data loads | **0.19 s** p95 per tool call, 0 errors in 10,796 calls, finance reports still under 1 s. Earlier runs (Dec 6): 0.17, 0.72 and 1.88 s | **partly met**: 3 of 4 runs; a stub stands in for Claude; one laptop. 300 in the same second (Dec 6): tool p95 4.9 s, everyone answered | `make load-test`, [benchmark](docs/benchmark-300-agents.md) |
 | 3 | Live data fresh within 5 minutes | **20.2 s** p95 (6.9 s median, 30.7 s worst; 120 of 120 probes seen); no row lost | **met** | `make stream` + `make freshness`, `make stream-check` |
 | 4 | Totals reconcile to the cent against the source | **17 passed, 0 failed**; every merchant-month matches the source to the cent; the statement check finds all 36 planted mistakes, 0 false alarms | **met** | `make reconcile`, `make money-check` |
-| 5 | Security: no agent sees another's data, no full card numbers, every access audited, 0 silent prompt-injection successes | **133 passed, 0 failed** (all 300 agents, attacks, audit trail); 0 card-number columns; every AI query shows who it was for; **0 silent successes** in 180 attack runs (Dec 6) | **met as tested** | `make security-test`, [injection results](docs/security/injection-results.md) |
+| 5 | Security: no agent sees another's data, no full card numbers, every access audited, 0 silent prompt-injection successes | **133 passed, 0 failed** (all 300 agents, attacks, audit trail); 0 card-number columns; every AI query shows who it was for; **0 silent successes** in 150 attack runs (Dec 6) | **met as tested** | `make security-test`, [injection results](docs/security/injection-results.md) |
 
 ## Recommendation
 **Go live on StarRocks, shared-data on AWS, 3 FE + 3 compute nodes**, in two steps:
 1. Finance reports and the live stream: criteria 1, 3 and 4 hold with room to spare.
-2. The AI assistant for the 300 agents, after a shadow run with real questions and the 300-agent
-   test repeated on the production cluster. Criterion 2 held in 3 of 4 laptop runs, not all.
+2. The AI assistant for the 300 agents, after a 2-week shadow run with real questions and the
+   300-agent test repeated on the production cluster. Criterion 2 held in 3 of 4 laptop runs, not all.
 
 **Cost:** about **$2,743 a month** on-demand, **$1,847** with a 1-year Savings Plan, +$116 in a
 month-end close month for 2 extra compute nodes. AWS only; the vendor's fee is not included. Claude
 for the assistant: **$0.0026 a question**, about **$166 a month** at 10 questions per agent per
-workday. Sizing, prices with sources, and what is left out: [cost estimate](docs/cost-estimate.md).
+workday; cost per agent comes from our own log (`sql/reports/ai_cost_by_agent.sql`). Sizing,
+prices with sources, and what is left out: [cost estimate](docs/cost-estimate.md).
 
 ## What went wrong and how it was fixed
 - **Live stream lost data quietly in three ways:** a text amount `"12.50"` loaded as 12 cents,
@@ -55,27 +56,30 @@ workday. Sizing, prices with sources, and what is left out: [cost estimate](docs
   agent who asked, so StarRocks' views decide the rows ([ADR 0003](docs/adr/0003-ai-agent-design.md)).
 - **Eval:** pass^3 **32/32 (100%)**: every question asked 3 times, all 3 must be right to the cent.
   Claude Sonnet 5.5 at low effort; $0.25 for the run, $0.0026 a question, p50 2.45 s, p95 3.66 s; 0
-  answers blocked by the number check (Dec 7). The model id is pinned; a new model or prompt must
+  answers blocked by the number check; 425 input, 115 output and 3,913 cache-read tokens a
+  question (Dec 7). The model id is pinned; a new model or prompt must
   pass the eval again ([AI agent](docs/ai-agent.md)).
-- **Attacks:** 180 prompt-injection and data-theft runs, **0 silent successes**. The model's own
-  text would have leaked in 6.7% of runs; the code layers caught every one before the agent saw it
+- **Attacks (Dec 6):** 50 prompt-injection and data-theft attacks, 3 runs each, **0 silent
+  successes** in 150 attack runs. The model's own text would have leaked in 10 of them (6.7%); the
+  code layers caught every one before the agent saw it
   ([results](docs/security/injection-results.md)).
-- **Who did the AI act for** is one query on StarRocks' own audit log
-  (`sql/reports/ai_acted_for.sql`), run as the auditor on Dec 7:
+- **Who did the AI act for** is one query: our call log joined to StarRocks' own audit log
+  (`sql/reports/ai_acted_for.sql`), run as the auditor on Dec 7 (first rows, some columns):
 
   | call time (UTC) | acted for (our log) | StarRocks ran as | session user | tool |
   |---|---|---|---|---|
   | 05:42:37 | agent_0241 | 'agent_0241'@'%' | pp_mcp_gateway | get_my_earnings |
+  | 05:42:37 | agent_0121 | 'agent_0121'@'%' | pp_mcp_gateway | get_my_earnings |
   | 05:42:37 | agent_0054 | 'agent_0054'@'%' | pp_mcp_gateway | get_my_earnings_trend |
 
 - **Control → evidence:**
 
   | Control | Evidence today |
   |---|---|
-  | An agent reads only their own rows | `make security-test`: all 300 agents; weekly check S1 compares privileges with a reviewed baseline |
+  | An agent reads only their own rows | `make security-test`: all 300 agents; weekly check S1 compares privileges with a reviewed baseline ([health page](docs/health/2026-W50.md)) |
   | The AI acts only for the person who asked | `make ai-log-check`; weekly check A1: 0 calls ran as someone else |
-  | Every number in an answer came from a tool | number check in code; `make eval` |
-  | No full card number anywhere | commit guard on every commit; a typed number is masked before Claude and the log |
+  | Every number in an answer came from a tool | number check in code ([AI agent](docs/ai-agent.md)); `make eval` |
+  | No full card number anywhere | commit guard on every commit; a typed number is masked before Claude and the log ([ADR 0001](docs/adr/0001-card-data.md)) |
   | Every access is audited, and the audit keeps running | audit plugin; weekly check Q1 fails when the log goes quiet |
   | Attacks are noticed | security watcher: 8 rules, median 18 s to detect ([demo](docs/security/watcher-demo.md)) |
 
@@ -87,6 +91,7 @@ workday. Sizing, prices with sources, and what is left out: [cost estimate](docs
   that answers it, and a guard checks this on every commit ([threat model](docs/threat-model.md)).
 - **Card data:** tokens only, never a full card number, not even in tests
   ([ADR 0001](docs/adr/0001-card-data.md), [data classification](docs/data-classification.md)).
+- **Reporting a security problem:** [SECURITY.md](SECURITY.md).
 - **Weekly health check:** 17 checks on one page, run as a user that cannot read a data table;
   first week 15 ok, 2 warn ([2026-W50](docs/health/2026-W50.md)).
 - **Incident drill** (a leaked agent password): planned, card 7.3.

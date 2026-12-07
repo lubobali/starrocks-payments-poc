@@ -27,3 +27,6 @@ def test_the_check_sees_a_broken_link(tmp_path):
     page = tmp_path / "x.md"
     page.write_text("[ok](x.md) [gone](nope.md#a) [web](https://a.b) ```[code](no.md)```")
     assert relative_links(page) == ["x.md", "nope.md#a"]
+    assert [u for u in relative_links(page) if not (tmp_path / u.split("#")[0]).exists()] == [
+        "nope.md#a"
+    ]

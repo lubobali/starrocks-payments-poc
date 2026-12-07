@@ -18,8 +18,8 @@ data in S3, stateless compute nodes (CN) with a local cache.
   x86 with AVX2, which StarRocks needs for its vectorized engine, and SSD storage, which Primary Key
   tables need ([prerequisites](https://docs.starrocks.io/docs/deployment/preparation/deployment_prerequisites/)).
   The smallest m7i with 16 GB is the 8-vCPU size, so the FE gets 32 GiB.
-- **68 GB, measured:** `SHOW DATA` gives `fact_transactions` 18.3 GB for 295.7M rows on our cluster
-  (Dec 7, 2026), with StarRocks' compression. The real volume of 1.1 billion rows is about 3.7 times
+- **68 GB, measured:** `SHOW DATA` gives `fact_transactions` 18.295 GB for 295,655,790 rows on our
+  cluster (Dec 7, 2026), with StarRocks' compression. The real volume of 1.1 billion rows is about 3.7 times
   that. In shared-data, S3 keeps the durability, so this is one copy.
 - **CN cache of 200 GB:** the hot data is the last 3 months (about 11 GB) plus the MVs. 200 GB
   leaves room for month-end close and growth. This is a guess, not measured; the 9.2 card measures
@@ -36,8 +36,8 @@ Dec 4, 2026. A month is counted as 730 hours.
 | m7i.2xlarge / m7i.4xlarge, 1-year EC2 Instance Savings Plan, no upfront | $0.26672 / $0.53343 an hour | [Savings Plans price list](https://pricing.us-east-1.amazonaws.com/savingsPlan/v1.0/aws/AWSComputeSavingsPlan/20261204233339/us-east-1/index.json) |
 | EBS gp3 (3,000 IOPS and 125 MB/s included) | $0.08 per GB-month | AmazonEC2 price list; [EBS pricing](https://aws.amazon.com/ebs/pricing/) |
 | S3 Standard, first 50 TB | $0.023 per GB-month | [AmazonS3 price list](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/us-east-1/index.json) |
-| Network Load Balancer | $0.0225 an hour + $0.006 per NLCU-hour | AWSELB price list; [ELB pricing](https://aws.amazon.com/elasticloadbalancing/pricing/) |
-| Data between availability zones | $0.01 per GB | AWSDataTransfer price list |
+| Network Load Balancer | $0.0225 an hour + $0.006 per NLCU-hour | [AWSELB price list](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSELB/current/us-east-1/index.json); [ELB pricing](https://aws.amazon.com/elasticloadbalancing/pricing/) |
+| Data between availability zones | $0.01 per GB | [AWSDataTransfer price list](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSDataTransfer/current/us-east-1/index.json) |
 
 ## Monthly estimate
 | Item | Arithmetic | Monthly |
@@ -57,13 +57,15 @@ after the close ([architecture](https://docs.starrocks.io/docs/introduction/Arch
 ## The AI assistant (Claude API, public price)
 - **Measured:** the eval run of Dec 7, 2026 cost $0.2528 for 96 answered questions, so
   **$0.00263 a question** (Claude Sonnet 5.5, effort low; $2 / $10 per million input / output
-  tokens, cache reads $0.10). The answers log agrees: 299 eval answers averaged 450 input, 122
-  output and 3,995 cache-read tokens.
+  tokens, cache reads $0.10). The run used 40,815 input, 11,025 output, 375,613 cache-read and
+  9,332 cache-write tokens: per question 425, 115, 3,913 and 97.
 - **At 300 agents × 10 questions a workday × 21 workdays** = 63,000 questions: **about $166 a
   month**.
 - Eval questions are one turn. A real chat with follow-ups costs more per conversation. The answers
-  log records tokens per question, so the real cost per sales agent comes from our own log, not the
-  Claude usage API, which groups only by key or workspace.
+  log records tokens per question, so the real cost per sales agent comes from our own log
+  ([`sql/reports/ai_cost_by_agent.sql`](../sql/reports/ai_cost_by_agent.sql)), not the Claude usage
+  API, which groups only by key or workspace. Last 30 days, mostly eval runs: agent_0054 157
+  questions $0.49, agent_0241 120 questions $0.28 (Dec 7).
 
 ## Not included
 - The StarRocks vendor's license or BYOC fee.

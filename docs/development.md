@@ -1,7 +1,8 @@
 # Building and running PennyPerfect
 
 > The how-to part of the project, moved here from the README by card 8.2 so the README can be the
-> go-live report. Nothing was removed. Commands assume the repo root.
+> go-live report. Nothing was removed. Commands assume the repo root. Counts here (tests,
+> threats, rows) are from the card that wrote each section; today's numbers are in the README.
 
 ## Development setup
 Needs [uv](https://docs.astral.sh/uv/), [prek](https://prek.j178.dev/) and [gitleaks](https://github.com/gitleaks/gitleaks).

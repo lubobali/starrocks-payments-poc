@@ -3,9 +3,10 @@
 
     make report-time      (needs make up and the loaded data; no API cost)
 
-Each report runs once to warm up, then 10 times; the server time is from the mysql client
-(-vvv, 0.01 s steps). The same residual report computed from the fact table runs 3 times, to show
-what the MV saves. Root runs it through scripts/sr_sql.sh, like `make report`.
+Each report runs once to warm up, then 10 times; the time is the mysql client's (-vvv, 0.01 s
+steps, wall time, so a little more than the server's). The same residual report computed from the
+fact table runs 3 times, to show what the MV saves. Root runs it through scripts/sr_sql.sh,
+like `make report`.
 """
 
 import re
