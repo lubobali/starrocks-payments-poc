@@ -305,6 +305,16 @@ def test_a_removed_grant_warns_and_no_baseline_is_unknown():
     assert c.privilege_drift(base(), None).status == "unknown"
 
 
+def test_no_baseline_does_not_hide_a_real_fail():
+    live = c.privilege_baseline(
+        EDGES + [{"FROM_ROLE": "pp_finance", "TO_ROLE": None, "TO_USER": "'agent_0002'@'%'"}],
+        ROLE_GRANTS,
+        USER_GRANTS,
+    )
+    r = c.privilege_drift(live, None)
+    assert r.status == "fail" and any("agents hold other roles" in x for x in r.lines)
+
+
 def test_the_committed_baseline_has_no_widening():
     import json
 

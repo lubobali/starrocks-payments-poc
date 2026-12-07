@@ -406,6 +406,11 @@ def main() -> int:
     now = datetime.fromisoformat(args.now) if args.now else utcnow()
     results, priv = collect(now)
     if args.write_baseline:
+        if not priv or next(r for r in results if r.id == "S1").status == "unknown":
+            print(
+                "REFUSED: privileges could not be read; the baseline is unchanged", file=sys.stderr
+            )
+            return 1
         BASELINE.write_text(json.dumps(priv, indent=1) + "\n")
         print(f"baseline written: {BASELINE.relative_to(ROOT)} (review the diff before committing)")
         return 0

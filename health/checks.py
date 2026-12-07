@@ -443,7 +443,7 @@ def privilege_baseline(edges: list[dict], role_grants: list[dict], user_grants: 
 
 def privilege_drift(now_: dict, baseline: dict | None) -> Result:
     status, lines = "ok", []
-    for part in ("role_edges", "role_grants", "user_grants"):
+    for part in ("role_edges", "role_grants", "user_grants") if baseline is not None else ():
         live = set(now_[part])
         for item in sorted(live - set((baseline or {}).get(part, []))):
             status = "fail"
@@ -485,11 +485,9 @@ def privilege_drift(now_: dict, baseline: dict | None) -> Result:
     if set(now_["agents_by_role"]) - {"pp_agent"}:
         status = "fail"
         lines.append(f"agents hold other roles: {now_['agents_by_role']}")
-    if baseline is None:
-        status, lines = (
-            "unknown",
-            ["no baseline yet: make health ARGS=--write-baseline, then review it"],
-        )
+    if baseline is None:  # keep any fail found above; add why the diff is missing
+        status = worst(status, "unknown")
+        lines.append("no baseline yet: make health ARGS=--write-baseline, then review it")
     agents = now_["agents_by_role"].get("pp_agent", 0)
     return Result(
         "S1",
