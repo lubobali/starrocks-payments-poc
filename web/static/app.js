@@ -68,7 +68,7 @@ async function ask(question) {
       ["tag", refused ? "Refused" : LABELS[data.outcome] || ""],
       ["text", data.text],
       ["src", data.source],
-      ["meta", data.seconds + " s" + (data.number_check === true ? " · numbers checked" : "")],
+      ["meta", data.seconds + " s" + (!refused && data.source && data.number_check === true ? " · numbers checked" : "")],
     ]);
   } catch (e) {
     wait.remove();
