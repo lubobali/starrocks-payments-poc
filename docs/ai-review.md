@@ -88,3 +88,8 @@ the action version.
   yes in the session, to move fast on a PoC. The AI reviewer still can't approve or merge, and the
   owner's yes is not enforced by GitHub until branch protection (card 8.3). The AI review of this
   change flagged it, rightly.
+- **When it fails (Dec 7, 6 of the last 15 runs):** 5 were big card PRs that needed 16-17 turns
+  against a limit of 15, so no summary was posted; the limit is now 20 (the guard's ceiling). 1 was
+  the API account out of credit (an error in 0.6 s at $0; the action hides the message, so check
+  the account first when a run fails in under a second). A failed review blocks nothing; the PR
+  then has no AI summary, and the owner can re-run the job.

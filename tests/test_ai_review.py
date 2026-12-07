@@ -121,7 +121,8 @@ def broken(old: str, new: str) -> list[str]:
             "--append-system-prompt-file pr_rules.md",
             "REVIEW.md",
         ),
-        ("--max-turns 15", "--max-turns 99", "max-turns"),
+        ("--max-turns 20", "--max-turns 99", "max-turns"),
+        ("--max-turns 20", "--max-turns 21", "max-turns"),  # 20 is the ceiling (Dec 7)
         (
             "Bash(gh pr diff:*),",
             "Bash(gh pr diff:*),Bash,",
@@ -130,11 +131,11 @@ def broken(old: str, new: str) -> list[str]:
         ("WebFetch,WebSearch,", "", "WebFetch"),
         (",Bash(gh pr merge:*)", "", "gh pr merge"),
         (",Bash(gh pr comment:*)", "", "gh pr comment"),
-        ("--max-turns 15", "--max-turns 15 --dangerously-skip-permissions", "dangerously"),
-        ("--max-turns 15", "--max-turns 15 --allowed-tools Bash", "--allowed-tools"),
+        ("--max-turns 20", "--max-turns 20 --dangerously-skip-permissions", "dangerously"),
+        ("--max-turns 20", "--max-turns 20 --allowed-tools Bash", "--allowed-tools"),
         (
-            "--max-turns 15",
-            "--max-turns 15 --permission-mode=bypassPermissions",
+            "--max-turns 20",
+            "--max-turns 20 --permission-mode=bypassPermissions",
             "--permission-mode",
         ),
         (
