@@ -15,7 +15,7 @@
   security_auditor_demo (pp_auditor: SELECT on the audit table only). Run sql/09_audit.sql first.
 - pp_watcher (card 6.1): reads the audit table and the AI call log, writes pp_watch.alerts only
   (sql/16_watcher.sql).
-- pp_health (card 7.1): the weekly health check; metadata, metrics and logs, no data value
+- pp_health (card 7.1): the weekly health check; metadata, metrics and logs, no data table or view
   (sql/17_health.sql).
 - Random passwords go only to .secrets/db_users.env (git-ignored, mode 600) as PW_<user>=...
   A user that exists and already has a password there keeps it.

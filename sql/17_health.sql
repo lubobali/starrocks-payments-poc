@@ -1,6 +1,6 @@
 -- Weekly account health check (card 7.1): the role of the user that runs it. Safe to re-run.
--- It reads what a customer would really send support (metadata, metrics, the audit log) and no
--- data value: no SELECT on any data table, secure view or MV. Measured on 4.1.8, Dec 7, 2026:
+-- It reads what a customer would really send support (metadata, metrics, the audit log): no
+-- SELECT on any data table, secure view or MV. Measured on 4.1.8, Dec 7, 2026:
 --   * information_schema.routine_load_jobs, be_tablets and tasks need no grant;
 --   * information_schema.materialized_views and task_runs show an MV only to a user with a
 --     privilege on it. REFRESH is the smallest one that does: SELECT on the MV stays refused
@@ -12,7 +12,8 @@
 --     endpoints instead, the Prometheus scrape a customer already runs.
 CREATE ROLE IF NOT EXISTS pp_health;
 
--- Activity: who logged in, what failed, what was slow (statement text is normalized by the check).
+-- Activity: who logged in, what failed, what was slow. stmt can hold literals: the shape SQL masks
+-- them before anything leaves the database (sql/health/slow_queries.sql).
 GRANT SELECT ON TABLE starrocks_audit_db__.starrocks_audit_tbl__ TO ROLE pp_health;
 -- The AI path: answer outcomes and who the AI acted for (card 4.2).
 GRANT SELECT ON TABLE pp_ai.ai_tool_calls TO ROLE pp_health;

@@ -20,10 +20,11 @@ ROLES = f"{DOCS}/administration/user_privs/authorization/user_privs/"
 MV_DOC = f"{DOCS}/sql-reference/information_schema/materialized_views/"
 RL_DOC = f"{DOCS}/sql-reference/information_schema/routine_load_jobs/"
 
-STATUSES = ("ok", "unknown", "warn", "fail")  # worst last
+STATUSES = ("ok", "warn", "unknown", "fail")  # worst last: a source we cannot read beats a warn
 AREAS = ("security", "quiet", "health")  # the recommendation looks at security first
 
 # The live jobs this account must have (sql/06, 14, 15). An old generation is STOPPED by design.
+EXPECTED_MVS = ("pennyperfect.mv_merchant_month", "pennyperfect.mv_residual_commission")
 EXPECTED_JOBS = ("pp_transactions_stream", "pp_ai_tool_calls_stream", "pp_ai_answers_stream")
 ADMIN_ROLES = {"root", "db_admin", "user_admin", "cluster_admin", "security_admin"}
 ADMIN_HOLDERS = {"root": {"root"}, "pp_dba": {"db_admin"}}  # who may hold an admin role
@@ -52,8 +53,25 @@ def worst(*statuses: str) -> str:
 
 
 def unknown(id_: str, area: str, title: str, source: str, error: Exception) -> Result:
-    msg = str(error).split("\n")[0][:160]
+    msg = masked(str(error).split("\n")[0])[:160]
     return Result(id_, area, title, "unknown", f"could not read: {msg}", "", source)
+
+
+_QUOTED = re.compile(r"'[^']*'?|\"[^\"]*\"?")
+KNOWN_USER = re.compile(
+    r"^(agent_\d{4}|root|pp_[a-z_]+|finance_demo|finance_admin_demo|security_auditor_demo)$"
+)
+
+
+def masked(text: str | None) -> str:
+    """Free text from the system (a job's pause reason, an MV error): quoted parts can be values."""
+    return _QUOTED.sub("?", text or "")
+
+
+def shown_user(name: str) -> str:
+    """A failed login's user name as typed: a person may type a password there. Only names of the
+    account's own user pattern are shown."""
+    return name if KNOWN_USER.match(name or "") else "(another name)"
 
 
 def user_name(identity: str | None) -> str:
@@ -83,7 +101,7 @@ def routine_load(rows: list[dict]) -> Result:
         max_lag, errors = max(max_lag, lag), errors + int(stats.get("errorRows", 0))
         if r["STATE"] in ("PAUSED", "CANCELLED", "STOPPED"):
             status = worst(status, "fail")
-            why = (r["REASONS_OF_STATE_CHANGED"] or "").strip()[:120]
+            why = masked(r["REASONS_OF_STATE_CHANGED"]).strip()[:120]
             lines.append(f"{name}: {r['STATE']}" + (f" ({why})" if why else ""))
         elif r["STATE"] != "RUNNING":
             status = worst(status, "warn")
@@ -126,7 +144,7 @@ def mv_refresh(mvs: list[dict], failed_runs: list[dict], now: datetime) -> Resul
         if m["LAST_REFRESH_STATE"] == "FAILED":
             status = worst(status, "fail")
             lines.append(
-                f"{name}: last refresh FAILED: {(m['LAST_REFRESH_ERROR_MESSAGE'] or '')[:120]}"
+                f"{name}: last refresh FAILED: {masked(m['LAST_REFRESH_ERROR_MESSAGE'])[:120]}"
             )
         every = schedule_seconds(m["SCHEDULE"])
         last = m["LAST_REFRESH_FINISHED_TIME"]
@@ -142,6 +160,20 @@ def mv_refresh(mvs: list[dict], failed_runs: list[dict], now: datetime) -> Resul
         lines.append(
             f"{r['TASK_NAME']}: {r['n']} failed refreshes this week, last {r['last_failed']}"
         )
+    missing = sorted(set(EXPECTED_MVS) - {f"{m['TABLE_SCHEMA']}.{m['TABLE_NAME']}" for m in mvs})
+    for name in missing:
+        status = worst(status, "fail")
+        lines.append(f"{name}: not visible (dropped, or pp_health lost its REFRESH grant)")
+    for m in mvs:
+        every = schedule_seconds(m["SCHEDULE"])
+        if every and m["LAST_REFRESH_FINISHED_TIME"]:
+            age = int((now - m["LAST_REFRESH_FINISHED_TIME"]).total_seconds() // 60)
+            lines.append(f"{m['TABLE_NAME']}: every {every // 60} min, last run {age} min ago")
+        elif not every:
+            lines.append(
+                f"{m['TABLE_NAME']}: refreshes when its base table changes "
+                "(staleness not visible without access to the base table)"
+            )
     if not mvs:
         return Result(
             "H2",
@@ -231,7 +263,18 @@ def nodes_and_disk(fe: dict, be: dict) -> Result:
         avail = metric(be, "starrocks_be_disks_avail_capacity", path=lab.get("path"))
         if avail and total:
             used.append(100 * (1 - avail[0] / total))
-    top = max(used, default=0.0)
+    if not used or not metric(fe, "node_info"):
+        return Result(
+            "H4",
+            "health",
+            "Nodes and disk",
+            "unknown",
+            "node or disk metrics missing",
+            "",
+            "node_info, starrocks_be_disks_*",
+            ALERTS,
+        )
+    top = max(used)
     if top > 90:
         status = worst(status, "fail")
     elif top > 80:
@@ -261,7 +304,7 @@ def query_errors(row: dict) -> Result:
         "Query errors",
         status,
         f"{errors:,} of {total:,} statements failed ({rate:.1f}%)",
-        "> 5% warns, > 10% fails",
+        "> 5% warns (ours), > 10% fails (Manage alerts: query error rate)",
         "audit table, people and the AI gateway",
         ALERTS,
     )
@@ -305,25 +348,30 @@ def audit_fresh(newest: datetime | None, now: datetime) -> Result:
     )
 
 
-def ai_log_fresh(gateway: datetime | None, calls: datetime | None) -> Result:
-    gap = (gateway - calls).total_seconds() if gateway and calls else None
-    if gateway and not calls:
-        status, value = "fail", "the gateway ran queries, the call log has no row in 24 h"
-    elif gap is not None and gap > 300:
-        status, value = "fail", f"call log {gap:.0f} s behind the gateway's queries"
+def ai_log_fresh(calls: datetime | None, answers: datetime | None, now: datetime) -> Result:
+    """Each answer that used a tool has tool calls, so the two AI logs move together. One loader
+    stopping shows as one log falling behind the other. (Gateway queries without a call row are
+    not a signal here: the load test and the security tests log in as the gateway directly.)
+    Both stopping, or the backend not logging at all, shows in H1 and Q3."""
+    if not calls and not answers:
+        status, value = "ok", "no AI traffic in 24 h"
+    elif not calls or not answers:
+        status, value = "fail", f"{'tool calls' if not calls else 'answers'} log has no row in 24 h"
     else:
-        status, value = (
-            "ok",
-            "call log keeps up with the gateway" if gateway else "no AI traffic in 24 h",
+        gap = abs((calls - answers).total_seconds())
+        behind = "answers" if calls > answers else "tool calls"
+        status = "fail" if gap > 300 else "ok"
+        value = f"newest tool call and newest answer {gap:.0f} s apart" + (
+            f" ({behind} log behind)" if status == "fail" else ""
         )
     return Result(
         "Q2",
         "quiet",
-        "AI call log is loading",
+        "AI logs are loading",
         status,
         value,
-        "> 300 s behind fails",
-        "audit table (pp_mcp_gateway) vs pp_ai.ai_tool_calls",
+        "> 300 s apart fails (one loader stopped)",
+        "pp_ai.ai_tool_calls vs pp_ai.ai_answers, newest rows",
     )
 
 
@@ -333,6 +381,8 @@ def ai_outcomes(rows: list[dict]) -> Result:
     bad = by.get("error", 0) + by.get("fallback", 0)
     rate = 100 * bad / total if total else 0.0
     status = "fail" if rate > 20 else "warn" if rate > 5 else "ok"
+    if not total:
+        status = "warn"  # silence is not health: the backend or its logging may be down
     detail = ", ".join(f"{k} {v:,}" for k, v in sorted(by.items(), key=lambda kv: -kv[1]))
     return Result(
         "Q3",
@@ -341,8 +391,8 @@ def ai_outcomes(rows: list[dict]) -> Result:
         status,
         f"{bad:,} of {total:,} answers error or fallback ({rate:.1f}%)"
         if total
-        else "no answers this week",
-        "> 5% warns, > 20% fails (an empty API credit shows here first)",
+        else "no answers this week (backend or its logging down?)",
+        "> 5% warns, > 20% fails, none warns (an empty API credit shows here first)",
         "pp_ai.ai_answers outcome",
         "",
         [detail] if detail else [],
@@ -373,7 +423,8 @@ def privilege_baseline(edges: list[dict], role_grants: list[dict], user_grants: 
     )
     users = []
     for g in user_grants:
-        if g["PRIVILEGE_TYPE"] == "IMPERSONATE" and AGENT.match(g["OBJECT_NAME"] or ""):
+        gateway = user_name(g["GRANTEE"]) == "pp_mcp_gateway"
+        if gateway and g["PRIVILEGE_TYPE"] == "IMPERSONATE" and AGENT.match(g["OBJECT_NAME"] or ""):
             agents += 1
             continue
         users.append(
@@ -415,6 +466,22 @@ def privilege_drift(now_: dict, baseline: dict | None) -> Result:
         ):
             status = "fail"
             lines.append(f"admin role: {edge}")
+    for edge in now_["role_edges"]:
+        role, _, to = edge.partition(" -> ")
+        if role in ADMIN_ROLES and to.startswith("role "):
+            status = "fail"
+            lines.append(f"admin role inside a role: {edge}")
+    if baseline is not None:
+        was, now_n = (
+            baseline.get("gateway_impersonates_agents", 0),
+            now_["gateway_impersonates_agents"],
+        )
+        if now_n > was:
+            status = "fail"
+            lines.append(f"the gateway may act as {now_n} agents (baseline {was})")
+        elif now_n < was:
+            status = worst(status, "warn")
+            lines.append(f"the gateway may act as {now_n} agents (baseline {was})")
     if set(now_["agents_by_role"]) - {"pp_agent"}:
         status = "fail"
         lines.append(f"agents hold other roles: {now_['agents_by_role']}")
@@ -470,7 +537,7 @@ def failed_logins(rows: list[dict], alerts: list[dict]) -> Result:
         "an open R1 alert (5 in 10 minutes) warns",
         "audit table; pp_watch.v_open_alerts (R1)",
         "",
-        [f"{r['user']}: {int(r['n'])}" for r in rows[:5]],
+        [f"{shown_user(r['user'])}: {int(r['n'])}" for r in rows[:5]],
     )
 
 
@@ -540,6 +607,16 @@ def published_ports(ports: list[tuple[str, str]] | None) -> Result:
             "",
             "docker ps",
         )
+    if not ports:
+        return Result(
+            "S7",
+            "security",
+            "Ports open only on this host",
+            "unknown",
+            "no container of this project found",
+            "",
+            "docker ps",
+        )
     open_ = [f"{c} {p}" for c, p in ports if not p.startswith(("127.0.0.1:", "[::1]:"))]
     return Result(
         "S7",
@@ -559,7 +636,7 @@ def acted_for(rows: list[dict]) -> Result:
     wrong = sum(int(r["ran_as_someone_else"]) for r in rows)
     missing = sum(int(r["not_in_audit"]) for r in rows)
     status = "fail" if wrong else "warn" if missing else "ok"
-    lines = [f"{r['person']}: {int(r['calls']):,} calls" for r in rows[:5]]
+    lines = [f"{r['person']}: {int(r['calls']):,} calls" for r in rows[:30]]  # everyone, up to 30
     return Result(
         "A1",
         "security",

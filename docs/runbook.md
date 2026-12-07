@@ -210,7 +210,7 @@ the FE, so nothing is lost if it is loaded again. **False positives:** a cluster
 
 **Run:** `make health` (Monday, or after any change). It writes `docs/health/<year>-W<week>.md`:
 one page, one recommendation, no data value. `make health-test` proves the checks fire. It runs as
-`pp_health`, which reads metadata, metrics and logs and cannot read a data row (`sql/17_health.sql`).
+`pp_health`, which reads metadata, metrics and logs and no data table or view (`sql/17_health.sql`).
 
 **Read it in this order:** the recommendation; then every `fail`; then `unknown` (a source could
 not be read: treat it as a fail until you know why); then `warn`.
@@ -224,7 +224,7 @@ not be read: treat it as a fail until you know why); then `warn`.
 | H5 Query errors | > 5% of statements fail | group the audit table's ERR rows by `errorCode`; fix the top one |
 | H6 Slow shapes | a repeated shape with p95 > 5 s | the 7.2 evidence pack on that shape (section 3) |
 | Q1 Audit log | no new row for 5 minutes | `scripts/audit_setup.sh` (safe to re-run); every security check is blind until then |
-| Q2 AI call log | the gateway ran queries, the log did not grow | `make ai-log-start`, then `make ai-log-check` |
+| Q2 AI logs | the tool-call log and the answers log more than 5 minutes apart (one loader stopped) | `make ai-log-start`, then `make ai-log-check` |
 | Q3 AI failures | > 5% of answers error or fallback (synthetic channels left out) | first check the API account (credit, key), then the backend log |
 | S1 Privileges | a grant or role link not in `health/privilege_baseline.json` | find who granted it in the audit table; revoke, or review it and update the baseline in a PR (`make health ARGS=--write-baseline`) |
 | S2 root | > 20 root logins a week, or any from another host | give the job its own user; a remote root login is an incident (card 7.3) |

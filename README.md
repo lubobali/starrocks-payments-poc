@@ -255,7 +255,7 @@ Card 7.1 ([docs/health/](docs/health/), runbook section 5): `make health` writes
 with 17 checks (load jobs, MV refresh, compaction, nodes and disk, query errors, slowest query
 shapes, quiet failures, privileges against a reviewed baseline, root use, failed logins, open
 alerts, who the AI acted for) and one recommendation chosen by code. It reads only metadata,
-metrics and logs, as a user that cannot read a data row; runs in about 2 s; no API cost.
+metrics and logs, as a user with no data table or view; statement text only as masked shapes; about 2 s; no API cost.
 `make health-test` breaks things on purpose and checks they are caught.
 
 ### Security watcher

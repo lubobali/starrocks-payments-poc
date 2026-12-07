@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from health import checks as c
-from health.__main__ import CONTROLS, PARAMS, parse_metrics, render
+from health.__main__ import CONTROLS, PARAMS, canary_hits, parse_metrics, render
 
 ROOT = Path(__file__).resolve().parents[1]
 NOW = datetime(2026, 12, 7, 5, 0, 0)
@@ -88,7 +88,16 @@ def mv(
     ],
 )
 def test_mv_refresh(m, failed, status):
-    assert c.mv_refresh([m], failed, NOW).status == status
+    other = mv() | {"TABLE_NAME": "mv_residual_commission"}
+    assert (
+        c.mv_refresh([m | {"TABLE_NAME": "mv_merchant_month"}, other], failed, NOW).status == status
+    )
+
+
+def test_mv_refresh_fails_when_an_expected_mv_is_not_visible():
+    """A lost REFRESH grant or a dropped MV must not shrink the check to "1 MV, ok"."""
+    r = c.mv_refresh([mv() | {"TABLE_NAME": "mv_merchant_month"}], [], NOW)
+    assert r.status == "fail" and any("mv_residual_commission" in x for x in r.lines)
 
 
 def test_schedule_seconds():
@@ -173,10 +182,13 @@ def test_audit_fresh():
 
 
 def test_ai_log_fresh():
-    assert c.ai_log_fresh(NOW, NOW - timedelta(seconds=60)).status == "ok"
-    assert c.ai_log_fresh(NOW, NOW - timedelta(minutes=10)).status == "fail"
-    assert c.ai_log_fresh(NOW, None).status == "fail"
-    assert c.ai_log_fresh(None, None).status == "ok"  # no AI traffic is not a failure
+    """The two AI logs move together; one falling behind means its loader stopped."""
+    assert c.ai_log_fresh(NOW, NOW - timedelta(seconds=60), NOW).status == "ok"
+    late = c.ai_log_fresh(NOW, NOW - timedelta(minutes=10), NOW)
+    assert late.status == "fail" and "answers log behind" in late.value
+    assert "tool calls log behind" in c.ai_log_fresh(NOW - timedelta(minutes=10), NOW, NOW).value
+    assert c.ai_log_fresh(NOW, None, NOW).status == "fail"
+    assert c.ai_log_fresh(None, None, NOW).status == "ok"  # no AI traffic is not a failure
 
 
 def test_ai_outcomes_catch_an_empty_api_credit():
@@ -260,12 +272,31 @@ def test_baseline_summarizes_agents_and_the_gateway():
             [grant("'pp_mcp_gateway'@'%'", "IMPERSONATE", "'root'@'%'", "USER", None)],
             "new: pp_mcp_gateway: IMPERSONATE",
         ),
+        (  # one agent may act as another: a cross-agent read (T02)
+            [],
+            [],
+            [grant("'agent_0001'@'%'", "IMPERSONATE", "'agent_0002'@'%'", "USER", None)],
+            "new: agent_0001: IMPERSONATE",
+        ),
+        (  # an admin role nested in a role is not only a baseline difference
+            [{"FROM_ROLE": "user_admin", "TO_ROLE": "pp_finance", "TO_USER": None}],
+            [],
+            [],
+            "admin role inside a role",
+        ),
     ],
 )
 def test_privilege_drift_fails_on_every_widening(edges, roles, users, expect):
     live = c.privilege_baseline(EDGES + edges, ROLE_GRANTS + roles, USER_GRANTS + users)
     r = c.privilege_drift(live, base())
     assert r.status == "fail" and any(line.startswith(expect) for line in r.lines), r.lines
+
+
+def test_the_gateway_acting_for_more_agents_fails():
+    live = c.privilege_baseline(EDGES, ROLE_GRANTS, USER_GRANTS)
+    b = base() | {"gateway_impersonates_agents": 0}
+    r = c.privilege_drift(live, b)
+    assert r.status == "fail" and any("the gateway may act as" in x for x in r.lines), r.lines
 
 
 def test_a_removed_grant_warns_and_no_baseline_is_unknown():
@@ -310,6 +341,12 @@ def test_password_and_ports():
     assert c.published_ports([("sr", "127.0.0.1:9030->9030/tcp")]).status == "ok"
     assert c.published_ports([("db", "0.0.0.0:5433->5432/tcp")]).status == "fail"
     assert c.published_ports(None).status == "unknown"
+    assert c.published_ports([]).status == "unknown"  # no container of ours: not "0 open"
+
+
+def test_silence_is_not_health():
+    assert c.ai_outcomes([]).status == "warn"
+    assert c.nodes_and_disk({"x": []}, {"y": []}).status in ("unknown", "fail")
 
 
 @pytest.mark.parametrize(
@@ -318,6 +355,10 @@ def test_password_and_ports():
         "CREATE USER x IDENTIFIED BY 'hunter22x'",
         "SET PASSWORD = PASSWORD('abc')",
         "set password='abc'",
+        "CREATE USER x IDENTIFIED WITH mysql_native_password BY 'abc'",
+        'CREATE USER x IDENTIFIED BY "abc"',
+        'CREATE EXTERNAL CATALOG c PROPERTIES ("password" = "abc")',
+        "CREATE ROUTINE LOAD j PROPERTIES ('property.sasl.password' = 'abc')",
     ],
 )
 def test_clear_password_pattern_finds_a_password(stmt):
@@ -360,7 +401,8 @@ def test_recommendation_order_fail_then_security_first():
     assert c.recommendation(results).id == "S1"
     assert c.recommendation([r("H6", "health", "warn"), r("S2", "security", "warn")]).id == "S2"
     assert c.recommendation([r("H1", "health", "ok")]) is None
-    assert c.recommendation([r("S1", "security", "unknown"), r("H6", "health", "warn")]).id == "H6"
+    # unknown beats warn: a source we cannot read may hide a fail (runbook section 5)
+    assert c.recommendation([r("S1", "security", "unknown"), r("H6", "health", "warn")]).id == "S1"
 
 
 def test_every_check_has_advice_and_every_control_a_check():
@@ -449,3 +491,45 @@ def test_health_sql_reads_only_metadata_and_logs(path):
         "now",
         "settled",
     }
+
+
+# ---------- no data value on the page (AI review of PR 46)
+
+
+def shape(stmt: str) -> str:
+    """What sql/health/slow_queries.sql does, in Python (RE2 and re share this syntax)."""
+    s = re.sub(PARAMS["literal"], "?", stmt.lower()[:400])
+    return re.sub(PARAMS["number"], "N", s)
+
+
+@pytest.mark.parametrize("stmt", [
+    "SELECT * FROM v WHERE merchant_name = 'Acme Payments Holdings'",
+    "SELECT * FROM v WHERE merchant_name = \"Acme Payments Holdings\"",
+    "SELECT * FROM v WHERE merchant_name = 'Acme\\'s Payments Holdings'",
+    "SELECT * FROM v WHERE h = 0xacbeef",
+    "SELECT * FROM v WHERE " + "x = 1 AND " * 38 + "merchant_name = 'Acme Payments Holdings'",
+])  # fmt: skip
+def test_slow_query_shapes_hide_literals_even_when_cut_off(stmt):
+    """The third statement is cut at 400 characters inside the literal: no closing quote."""
+    out = shape(stmt)
+    assert "acme" not in out and "holdings" not in out and "beef" not in out, out
+
+
+def test_numbers_become_n():
+    assert shape("SELECT 1 FROM v WHERE id = 4111") == "select N from v where id = N"
+
+
+def test_canaries_match_whatever_the_case():
+    assert canary_hits("| `select ... acme payments holdings` |", {"Acme Payments Holdings"})
+    assert not canary_hits("| nothing here |", {"Acme Payments Holdings"})
+
+
+def test_failed_login_names_that_could_be_passwords_are_not_shown():
+    r = c.failed_logins([{"user": "agent_0054", "n": 3}, {"user": "Tr0ub4dor&3", "n": 1}], [])
+    assert "agent_0054: 3" in r.lines and "(another name): 1" in r.lines
+    assert not any("Tr0ub4dor" in line for line in r.lines)
+
+
+def test_free_text_from_the_system_has_its_quoted_parts_masked():
+    rows = healthy_jobs()[1:] + [job(c.EXPECTED_JOBS[0], "PAUSED", why="row 'Acme 4111' rejected")]
+    assert not any("Acme" in line for line in c.routine_load(rows).lines)

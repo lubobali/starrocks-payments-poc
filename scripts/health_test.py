@@ -8,7 +8,7 @@ block, so a failed run leaves nothing broken:
   * a Routine Load job paused (the AI answers stream, the least used)  -> H1 fails
   * an extra role granted to a test agent                              -> S1 fails
   * the clock moved 30 minutes ahead with no new audit row             -> Q1 fails (like R8)
-Then pp_health's privileges (it must never read a data value) and the canary guard.
+Then pp_health's privileges (no data table, view or MV row) and the canary guard.
 """
 
 import subprocess
@@ -86,11 +86,12 @@ def main() -> int:
     q1 = status(collect(later)[0], "Q1")
     check(q1.status == "fail", "Q1 fails: no audit row for 30 minutes", q1.value)
 
-    print("\n-- pp_health never reads a data value (it can read metadata and logs) --")
+    print("\n-- pp_health reads no data table, view or MV row (it reads metadata and logs) --")
     conn = connect(HEALTH_USER)
     for label, sql in [
         ("reads no transaction", "SELECT count(*) FROM pennyperfect.fact_transactions"),
         ("reads no MV row", "SELECT count(*) FROM pennyperfect.mv_merchant_month"),
+        ("reads no other MV row", "SELECT count(*) FROM pennyperfect.mv_residual_commission"),
         ("reads no secure view", "SELECT count(*) FROM pp_secure.sv_my_earnings"),
         ("reads no finance view", "SELECT count(*) FROM pp_secure.sv_fin_earnings"),
         ("has no OPERATE (fe_metrics)", "SELECT count(*) FROM information_schema.fe_metrics"),

@@ -136,7 +136,7 @@ watch-close:  ## close an alert as the reviewer: make watch-close KEY='R4|agent_
 health:       ## weekly account health check: one page in docs/health/, one recommendation, no data values (card 7.1). ARGS=--write-baseline
 	uv run python -m health $(ARGS)
 
-health-test:  ## the health check fires on a paused job, a new grant and a silent audit log, and pp_health reads no data (no API cost)
+health-test:  ## the health check fires on a paused job, a new grant and a silent audit log, and pp_health reads no data table (no API cost)
 	uv run python scripts/health_test.py
 
 watch-test:   ## each watcher rule fires on a real attack and stays quiet on real normal traffic; store; privileges (no API cost)
