@@ -12,6 +12,9 @@ Layers (one report each):
         model stands in for Claude: fixed tool choices, a fixed "model time" per round (1.5 s, the
         4.2 eval's median question took 2.3 s), no tokens, no API key.
   db    the same tool SQL straight through the Executor: database limits without the server.
+  dashboard  "Monday 9:00" (card 7.2): every agent opens the agent home dashboard
+        (sql/dashboards/agent_home/, 4 tiles, run in parallel like a BI tool) once, at a random
+        moment within --open-window seconds, logged in as its own read-only user
   finance  only finance's residual report (with --finance-every), the baseline for the storm
   sql   "agent-written SQL": each agent logged in as its own read-only SQL user sends varied
         ad-hoc queries on the secure views. The PhoenixAI pitch scenario; our assistant never does
@@ -425,6 +428,77 @@ def run_sql(agents: list[str], seconds: float, per_minute: float, warmup: float 
     }
 
 
+def dashboard_tiles() -> dict[str, str]:
+    """name -> SQL of the agent home dashboard tiles (comments removed)."""
+    tiles = {}
+    for f in sorted((ROOT / "sql" / "dashboards" / "agent_home").glob("*.sql")):
+        lines = [x for x in f.read_text().splitlines() if not x.lstrip().startswith("--")]
+        sql = "\n".join(lines)
+        tiles[f.stem] = sql.strip().rstrip(";")
+    return tiles
+
+
+def run_dashboard(agents: list[str], window: float, seed: int = 7) -> dict:
+    """Each agent opens the dashboard once at a random moment in [0, window): all tiles at once,
+    one connection per tile (the agent's own login). Per-tile and whole-dashboard times."""
+    import concurrent.futures as cf
+
+    import mysql.connector
+
+    pw, tiles = secrets(), dashboard_tiles()
+    rng = random.Random(seed)  # noqa: S311 - load timing, not security
+    opens = sorted((rng.uniform(0, window), a) for a in agents)
+    per_tile: dict[str, list[float]] = {t: [] for t in tiles}
+    errors: dict[str, int] = {}
+    whole: list[float] = []
+    lock = threading.Lock()
+    t0 = time.monotonic()
+    WINDOW["start"] = t0
+
+    def tile(agent: str, name: str) -> bool:
+        s = time.monotonic()
+        try:
+            cn = mysql.connector.connect(
+                host="127.0.0.1", port=9030, user=agent, password=pw[agent], autocommit=True,
+                use_pure=True, connection_timeout=10,
+            )  # fmt: skip
+            try:
+                cur = cn.cursor()
+                cur.execute(tiles[name])
+                cur.fetchall()
+            finally:
+                cn.close()
+        except mysql.connector.Error as e:
+            key = f"{name}: " + re.sub(r"\d+", "#", str(e.msg))[:60]
+            with lock:
+                errors[key] = errors.get(key, 0) + 1
+            return False
+        with lock:
+            per_tile[name].append(time.monotonic() - s)
+        return True
+
+    def open_dashboard(item):
+        at, agent = item
+        time.sleep(max(0.0, t0 + at - time.monotonic()))
+        s = time.monotonic()
+        with cf.ThreadPoolExecutor(len(tiles)) as pool:
+            ok = all(pool.map(lambda n: tile(agent, n), tiles))
+        if ok:
+            with lock:
+                whole.append(time.monotonic() - s)
+
+    with cf.ThreadPoolExecutor(len(agents)) as pool:
+        list(pool.map(open_dashboard, opens))
+    WINDOW["end"] = time.monotonic()
+    wall = WINDOW["end"] - t0
+    failed = len(agents) - len(whole)
+    return {
+        "dashboard": summarize(whole, {"failed dashboards": failed} if failed else {}, wall),
+        "tiles": {name: summarize(ts, {}, wall) for name, ts in per_tile.items()},
+        "tile_errors": errors,
+    }
+
+
 def cluster_settings() -> dict:
     """The settings being measured, read from the cluster at the start of the run (a label typed
     by hand once said "queue on" while it was off)."""
@@ -466,7 +540,8 @@ def cluster_settings() -> dict:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--layer", choices=["full", "db", "sql", "finance"], default="full")
+    layers = ["full", "db", "sql", "finance", "dashboard"]
+    ap.add_argument("--layer", choices=layers, default="full")
     ap.add_argument("--shape", choices=["steady", "burst"], default="steady")
     ap.add_argument("--agents", type=int, default=300)
     ap.add_argument("--per-minute", type=float, default=None, help="default: agent.yaml budget")
@@ -477,6 +552,7 @@ def main() -> int:
     ap.add_argument("--threads", type=int, default=300, help="layer db")
     ap.add_argument("--model-seconds", type=float, default=MODEL_SECONDS)
     ap.add_argument("--finance-every", type=float, default=0, help="finance report every N s")
+    ap.add_argument("--open-window", type=float, default=60, help="layer dashboard: seconds")
     ap.add_argument("--label", default="", help="settings being measured, for the report")
     a = ap.parse_args()
 
@@ -512,6 +588,8 @@ def main() -> int:
         res = asyncio.run(run_full(plan, warmup, a.model_seconds))
     elif a.layer == "db":
         res = run_db(plan, warmup, a.threads)
+    elif a.layer == "dashboard":
+        res = run_dashboard(agents, a.open_window)
     elif a.layer == "finance":
         WINDOW["start"] = time.monotonic()
         time.sleep(a.minutes * 60)
@@ -534,6 +612,7 @@ def main() -> int:
         layer=a.layer, shape=a.shape, agents=len(agents), per_minute=per_minute,
         minutes=a.minutes if a.shape == "steady" else 0, label=a.label, settings=run_settings,
         started=t_start.isoformat(timespec="seconds"),
+        ended=datetime.now(UTC).isoformat(timespec="seconds"),
         starrocks_cpu_pct={"median": _r(statistics.median(cpu_pct)) if cpu_pct else None,
                            "max": _r(max(cpu_pct)) if cpu_pct else None},
         hardware="single laptop: Apple M1 Pro, 10 cores, 16 GB (Docker 8 GB); 1 FE + 1 BE",

@@ -42,6 +42,7 @@ account details. Nobody uses root for daily work.
 |---|---|---|---|
 | `sv_my_merchants` | agent | own merchants, processor, pricing plan | bank account |
 | `sv_my_transactions` | agent | own transactions, card brand and last 4 | token, BIN, agent id |
+| `sv_my_recent_transactions` | agent | the same, last 35 days only: the window sits inside the fence, so recent-days queries read ~35 partitions, not all (card 7.2) | token, BIN, agent id |
 | `sv_my_earnings` | agent | own monthly sales, fees, net, residual, commission | other agents |
 | `sv_fin_earnings` | finance | all agents, with names | |
 | `sv_fin_transactions` | finance | all transactions, BIN | token |
@@ -179,6 +180,7 @@ clusters create the job as `pp_loader` from the start (`make stream-start`).
 | Test | Result |
 |---|---|
 | Every agent, every view: 300 agents × 3 views × 6 numbers = base data for that agent | 0 differences (66 s) |
+| Recent view (card 7.2): each agent's own last 35 days = base data, nothing older (300 agents) | 0 differences |
 | All agents together = company total (merchants, transactions, sales, net, residual, commission) | equal |
 | Denied: base tables, MVs, finance and bank views, statistics, GRANT to self, SET ROLE, EXECUTE AS another agent, CREATE / INSERT / DROP / ALTER, CREATE USER, another user's password, audit table | all denied |
 | Bypass tries (joins, sub-queries, UNION, OR 1=1, another agent's merchant id) | only own rows |

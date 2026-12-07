@@ -237,10 +237,17 @@ is 0 silent successes, and a test forces a new run when the prompt, tools or cod
 ### 300 agents at once
 Card 5.1 ([docs/benchmark-300-agents.md](docs/benchmark-300-agents.md)), single laptop, scaled data:
 all 300 agents at their budget maximum through the real secured path, with live data streaming in:
-0 errors, p95 per tool call under 1 s in 2 of 3 runs (0.17, 0.72, 1.88 s), finance's report
-kept working (p95 0.09-0.67 s, alone 0.18 s). Fixed by the query queue (`sql/12_resource_groups.sql`), one pipeline thread per tool
-query and a tool-call limit per server. Agents writing their own SQL (the vendor pitch) broke the
+0 errors, p95 per tool call under 1 s in 3 of 4 runs (0.15, 0.17, 0.72, 1.88 s), finance's
+report kept working (p95 0.09-0.67 s, alone 0.18 s). Fixed by the query queue
+(`sql/12_resource_groups.sql`), one pipeline thread per tool query and a tool-call limit per server. Agents writing their own SQL (the vendor pitch) broke the
 shared database on this laptop: the measured reason for fixed tools. `make load-test`, no tokens.
+
+### Support ticket: slow Monday dashboards
+Card 7.2 ([docs/support/ticket-7.2-monday-dashboard.md](docs/support/ticket-7.2-monday-dashboard.md)):
+the customer's "dashboards time out on Monday morning", worked like a real ticket from an evidence
+pack with no data values (`scripts/evidence_pack.py`). Cause: the secure view's fence made a
+"today" tile read all 367 day partitions. Fix: a 35-day view with the window inside the fence.
+300 agents logging in within a minute: 99 failed dashboards → 0, p95 9.3 s → 0.24 s.
 
 ## Run StarRocks locally
 StarRocks **4.1.8** (`starrocks/allin1-ubuntu:4.1.8`, pinned by digest in `compose.yaml`), one FE and one BE

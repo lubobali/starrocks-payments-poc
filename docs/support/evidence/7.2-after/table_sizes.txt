@@ -1,0 +1,4 @@
+table	rows	partitions	buckets (sum over partitions)
+fact_transactions	rows 295629097	partitions 367	buckets 734
+dim_agent	rows 300	partitions 1	buckets 16
+mv_residual_commission	rows 65000	partitions 13	buckets 82

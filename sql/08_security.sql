@@ -73,6 +73,37 @@ SELECT * FROM (
     LIMIT 9223372036854775807
 ) own;
 
+-- The agent's transactions of the last 35 days (card 7.2), for dashboards and "recent" questions.
+-- Same columns and rules as sv_my_transactions. The window is OUR constant and sits inside the
+-- fence, so the scan reads only the last 35 day partitions; the caller's own filter still stays
+-- outside (no side channel). On sv_my_transactions a "today" tile read all 367 partitions (28.9M
+-- rows, 0.5-0.9 s); here 32 partitions, 0.08 s (docs/support/ticket-7.2-monday-dashboard.md).
+-- CURRENT_DATE() is folded when the query is planned, so pruning works (EXPLAIN partitions=).
+-- 35 days = month to date plus the week before; older questions are monthly: sv_my_earnings.
+CREATE OR REPLACE VIEW sv_my_recent_transactions (
+    txn_id COMMENT 'Transaction id',
+    txn_date COMMENT 'Transaction date (UTC); only the last 35 days, today included',
+    txn_ts COMMENT 'Transaction time (UTC)',
+    merchant_id COMMENT 'Merchant id',
+    processor_id COMMENT 'Processor id',
+    txn_type COMMENT 'sale, refund or chargeback',
+    currency COMMENT 'Currency (USD)',
+    amount_cents COMMENT 'Amount in integer cents; negative for refunds and chargebacks',
+    original_txn_id COMMENT 'For a refund or chargeback: the sale it reverses',
+    card_brand COMMENT 'Card brand',
+    card_last4 COMMENT 'Last 4 digits of the card (never the full number, ADR 0001)'
+) COMMENT 'Transactions of the agent who runs the query, last 35 days only (fast for dashboards). Card: brand and last 4 only.' SECURITY NONE AS
+SELECT * FROM (
+    SELECT t.txn_id, t.txn_date, t.txn_ts, t.merchant_id, t.processor_id, t.txn_type, t.currency,
+           t.amount_cents, t.original_txn_id, t.card_brand, t.card_last4
+    FROM pennyperfect.fact_transactions t
+    JOIN pennyperfect.dim_agent a ON a.agent_id = t.agent_id
+    WHERE a.status = 'active'
+      AND a.db_user = regexp_extract(current_user(), '^''([^'']+)''@', 1)
+      AND t.txn_date >= CURRENT_DATE() - INTERVAL 35 DAY
+    LIMIT 9223372036854775807
+) own;
+
 -- The agent's earnings per merchant and month, from the 3.1 money MV.
 CREATE OR REPLACE VIEW sv_my_earnings (
     month_start COMMENT 'First day of the UTC calendar month',
@@ -132,6 +163,7 @@ FROM pennyperfect.dim_merchant;
 CREATE ROLE IF NOT EXISTS pp_agent;
 GRANT SELECT ON VIEW pp_secure.sv_my_merchants TO ROLE pp_agent;
 GRANT SELECT ON VIEW pp_secure.sv_my_transactions TO ROLE pp_agent;
+GRANT SELECT ON VIEW pp_secure.sv_my_recent_transactions TO ROLE pp_agent;
 GRANT SELECT ON VIEW pp_secure.sv_my_earnings TO ROLE pp_agent;
 
 CREATE ROLE IF NOT EXISTS pp_finance;

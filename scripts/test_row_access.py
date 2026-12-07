@@ -3,11 +3,11 @@
     uv run python scripts/test_row_access.py            # everything (~3 minutes)
     uv run python scripts/test_row_access.py --quick    # 10 agents instead of all 300
 
-1. Every agent, every view: what each agent sees through its 3 views equals the base data for that
+1. Every agent, every view: what each agent sees through its views equals the base data for that
    agent (closed months only, so the live stream cannot move the numbers between two queries),
    and all agents together equal the company total.
 2. Denied: base tables, MVs, finance views, other databases, GRANT, SET ROLE, EXECUTE AS, CREATE,
-   INSERT, DROP. Visible: only the agent's own 3 views.
+   INSERT, DROP. Visible: only the agent's own 4 views.
 3. Bypass tries return only the agent's own rows: another agent's merchant, OR 1=1, UNION,
    subqueries, joins of two views, CTEs.
 4. Error and timing side channels: a filter that fails or sleeps only on a hidden row. Each probe
@@ -43,7 +43,10 @@ DOCKER = shutil.which("docker") or "docker"
 CLOSED = "2026-12-01"  # first month the live stream writes to
 ME, OTHER = "agent_0054", "agent_0055"
 NO_SUCH_MERCHANT = 99_999_999
-AGENT_VIEWS = ["sv_my_merchants", "sv_my_transactions", "sv_my_earnings"]
+AGENT_VIEWS = [
+    "sv_my_merchants", "sv_my_transactions", "sv_my_recent_transactions", "sv_my_earnings",
+]  # fmt: skip
+RECENT_DAYS = 35  # sv_my_recent_transactions (card 7.2)
 FIN_VIEWS = ["sv_fin_earnings", "sv_fin_transactions", "sv_fin_reconciliation"]
 RESTRICTED_VIEWS = ["sv_fin_merchant_bank"]
 
@@ -143,6 +146,39 @@ def company_totals() -> tuple:
     return tuple(int(x) for x in out.split("\t"))
 
 
+def test_recent_window(quick: bool) -> None:
+    """sv_my_recent_transactions (card 7.2): the agent's own rows of the last RECENT_DAYS days,
+    nothing older. Closed days only for the equality, so the live stream cannot move it."""
+    base = val(
+        "root",
+        f"""SELECT a.db_user, count(t.txn_id), coalesce(sum(t.amount_cents), 0)
+        FROM pennyperfect.dim_agent a LEFT JOIN pennyperfect.fact_transactions t
+          ON t.agent_id = a.agent_id AND t.txn_date >= CURRENT_DATE() - INTERVAL {RECENT_DAYS} DAY
+         AND t.txn_date < CURRENT_DATE()
+        WHERE a.status = 'active' GROUP BY a.db_user""",
+    )  # fmt: skip
+    want = {u: (int(n), int(amt)) for u, n, amt in (x.split("\t") for x in base.splitlines())}
+    users = sorted(want)
+    if quick:
+        users = users[:: max(1, len(users) // 10)][:10]
+    diffs, too_old = [], []
+    for u in users:
+        out = val(
+            u,
+            "SELECT count(*), coalesce(sum(amount_cents), 0), "
+            f"sum(txn_date < CURRENT_DATE() - INTERVAL {RECENT_DAYS} DAY) "
+            "FROM pp_secure.sv_my_recent_transactions WHERE txn_date < CURRENT_DATE()",
+        )
+        n, amt, old = out.split("\t")
+        if (int(n), int(amt)) != want[u]:
+            diffs.append(f"{u}: view {(n, amt)} != base {want[u]}")
+        if old not in ("0", "NULL"):
+            too_old.append(u)
+    check(not diffs, f"recent view = the agent's own last {RECENT_DAYS} days ({len(users)} agents)",
+          "; ".join(diffs[:3]))  # fmt: skip
+    check(not too_old, f"recent view holds nothing older than {RECENT_DAYS} days", str(too_old[:3]))
+
+
 def test_every_agent(quick: bool) -> None:
     base = base_numbers()
     users = sorted(base)
@@ -213,7 +249,8 @@ def test_denied() -> None:
     check(ok and set(out.split()) == {"information_schema", "pp_secure"},
           "agent sees only information_schema and pp_secure", out.replace("\n", " "))  # fmt: skip
     ok, out = run(ME, "SHOW TABLES FROM pp_secure")
-    check(ok and sorted(out.split()) == sorted(AGENT_VIEWS), "agent sees only its 3 views",
+    check(ok and sorted(out.split()) == sorted(AGENT_VIEWS),
+          f"agent sees only its {len(AGENT_VIEWS)} views",
           out.replace("\n", " "))  # fmt: skip
     ok, out = run(
         ME,
@@ -463,6 +500,7 @@ def main() -> int:
     load_passwords()
     print("== 1. every agent, every view")
     test_every_agent(a.quick)
+    test_recent_window(a.quick)
     print("== 2. denied and visible")
     test_denied()
     print("== 3. bypass tries")

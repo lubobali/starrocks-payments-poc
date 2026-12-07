@@ -178,6 +178,7 @@ proof.
 | P06 | Data disclosure | Merchant bank details are seen by people who do not pay merchants | Only the finance admin view has them | built | `scripts/test_row_access.py` |
 | P07 | Unawareness & Unintervenability | Sales agents do not know what the AI logs and sends to the model, and cannot opt out | A plain notice every time the chat starts (what is logged, for how long, who reads it) and in the AI agent guide; a non-AI path (fixed reports) stays | built | `mcp_server/chat.py` (NOTICE), `docs/ai-agent.md`, `docs/reports.md` |
 | P08 | Non-compliance | Data is kept longer than needed, or card data falls into PCI scope | No full card number stored (ADR 0001); audit kept 18 months by partition; data is fictional | built | `docs/adr/0001-card-data.md`, `sql/09_audit.sql` |
+| P09 | Data disclosure | A support case sends customer data out: a query dump or EXPLAIN COSTS carries column min/max (real amounts), SQL text carries names | Support works from an evidence pack only: literals and column min/max masked, no query dump, no result rows; checked against every merchant and agent name and the query's money values before anything is written; committed packs re-checked by tests (card 7.2) | built | `scripts/evidence_pack.py`, `tests/test_evidence_pack.py`, `docs/support/evidence/README.md` |
 
 ### AI agent (OWASP LLM 2025, OWASP Agentic 2026, MITRE ATLAS, MCP)
 
