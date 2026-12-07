@@ -187,3 +187,17 @@ def test_session_expires(users):
     now[0] += auth_mod.SESSION_S + 1
     assert a.session(token) is None
     assert a.session("made-up-token") is None
+
+
+def test_prune_drops_old_state(users):
+    now = [1000.0]
+    a = Auth(users, clock=lambda: now[0])
+    token = a.login("sofia", "right-pw-1")
+    for i in range(50):
+        a.login(f"junk{i}", "x")
+    for _ in range(auth_mod.MAX_FAILURES):
+        a.login("zoe", "wrong")
+    assert len(a.failures) == 51 and a.locked("zoe")  # 50 junk names + zoe (emptied by the lock)
+    now[0] += auth_mod.SESSION_S + 1
+    a.prune()
+    assert a.failures == {} and a.locked_until == {} and token not in a.sessions

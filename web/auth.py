@@ -58,8 +58,19 @@ class Auth:
     def locked(self, username: str) -> bool:
         return self.locked_until.get(username, 0) > self.clock()
 
+    def prune(self) -> None:
+        """Drop ended sessions, old failures and ended locks, so junk logins can't grow memory."""
+        now = self.clock()
+        for t in [t for t, s in self.sessions.items() if s.expires <= now]:
+            del self.sessions[t]
+        for u in [u for u, q in self.failures.items() if not q or q[-1] <= now - WINDOW_S]:
+            del self.failures[u]
+        for u in [u for u, until in self.locked_until.items() if until <= now]:
+            del self.locked_until[u]
+
     def login(self, username: str, password: str) -> str | None:
         """A session token, or None. Same None for a wrong password, an unknown user or a lock."""
+        self.prune()
         username = (username or "").strip().lower()[:64]
         record = self.users.get(username)
         ok = check_password(password or "", record)  # always runs, also when locked
