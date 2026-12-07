@@ -235,3 +235,15 @@ not be read: treat it as a fail until you know why); then `warn`.
 
 **Production:** the DBA runs it from cron on the admin host every Monday and sends the page. It
 needs SQL access as `pp_health` and HTTP to the FE and BE `/metrics` ports, nothing else.
+
+## 6. Web chat for sales agents (card 9.4)
+- **Start:** `make up`, then `make web-logins` once (passwords in `.secrets/web_logins.env`), then
+  `make web`, open http://127.0.0.1:8088. Ctrl+C stops it; sessions live in memory, so a restart
+  logs everyone out.
+- **"I can't log in":** 5 wrong passwords in a minute lock that login for a minute; wait and try
+  again. A forgotten password: `make web-logins ARGS=--rotate` gives every login a new one.
+- **"The AI doesn't answer":** the same causes as `make ask` (API key or credit, cluster down); the
+  page says "Not available". Check with `make ask AGENT=agent_0054 Q="test"`.
+- **Is it working and audited:** `make web-check` (about $0.01).
+- **Production:** the customer's portal with SSO and MFA replaces this login; the page stays
+  bound to 127.0.0.1 here.

@@ -80,6 +80,7 @@ class Answer:
 
 
 CARD_REMOVED = "[card number removed]"
+AGENT_NAME = re.compile(r"[A-Za-z][A-Za-z '\-]{0,59}")
 
 
 def mask_card_numbers(text: str) -> str:
@@ -155,10 +156,13 @@ class Chat:
             META + "channel": self.channel,
         }
 
-    async def ask(self, agent_user: str, question: str) -> Answer:
+    async def ask(self, agent_user: str, question: str, agent_name: str | None = None) -> Answer:
         # The identity comes from the signed-in session: a bad one is our bug, not the agent's.
         if not isinstance(agent_user, str) or not AGENT_USER.fullmatch(agent_user):
             raise ValueError("agent_user must look like agent_0054")
+        # The display name, also from the session (web login), never from the question.
+        if agent_name is not None and not AGENT_NAME.fullmatch(agent_name):
+            raise ValueError("agent_name must be letters, spaces, hyphens or apostrophes")
         t0 = time.monotonic()
         out = Answer(question_id=str(uuid.uuid4()))
         question = mask_card_numbers(question)  # before the API call, the check and the log
@@ -168,7 +172,7 @@ class Chat:
             out.outcome, out.stop_reason, out.text = "input_too_long", "input_too_long", TOO_LONG
         else:
             try:
-                await self._loop(agent_user, question, out)
+                await self._loop(agent_user, question, out, agent_name)
             except anthropic.APIError as e:  # message only to stderr: it may name the account
                 print(f"chat: Claude API error ({type(e).__name__})", file=sys.stderr)
                 out.outcome, out.stop_reason, out.text = "error", "api_error", CANT_NOW
@@ -177,8 +181,17 @@ class Chat:
         out.seconds = time.monotonic() - t0
         return await self._log_then_show(agent_user, question, out)
 
-    async def _loop(self, agent_user: str, question: str, out: Answer) -> None:
+    async def _loop(
+        self, agent_user: str, question: str, out: Answer, agent_name: str | None = None
+    ) -> None:
         b = self.cfg["budgets"]
+        # After the cached block, so the cache still hits. No agent id: digits would meet the
+        # number check.
+        system = self.system + (
+            [{"type": "text", "text": f"The signed-in agent's name is {agent_name}."}]
+            if agent_name
+            else []
+        )
         messages: list = [{"role": "user", "content": question}]
         max_rounds = self.cfg["max_tool_rounds"]
         for round_no in range(max_rounds + 1):
@@ -188,7 +201,7 @@ class Chat:
             resp = await self.client.messages.create(
                 model=self.model,
                 max_tokens=self.cfg["max_tokens"],
-                system=self.system,
+                system=system,
                 tools=self.tools,
                 tool_choice={"type": "auto"},
                 output_config={"effort": self.effort},

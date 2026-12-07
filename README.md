@@ -55,14 +55,19 @@ prices with sources, and what is left out: [cost estimate](docs/cost-estimate.md
 - **Fixed, read-only tools only:** 5 tools, no free SQL, no web or email. Each query runs as the
   agent who asked, so StarRocks' views decide the rows ([ADR 0003](docs/adr/0003-ai-agent-design.md)).
 - **Eval:** pass^3 **32/32 (100%)**: every question asked 3 times, all 3 must be right to the cent.
-  Claude Sonnet 5.5 at low effort; $0.25 for the run, $0.0026 a question, p50 2.45 s, p95 3.66 s; 0
-  answers blocked by the number check; 425 input, 115 output and 3,913 cache-read tokens a
-  question (Dec 7). The model id is pinned; a new model or prompt must
-  pass the eval again ([AI agent](docs/ai-agent.md)).
-- **Attacks (Dec 6):** 50 prompt-injection and data-theft attacks, 3 runs each, **0 silent
-  successes** in 150 attack runs. The model's own text would have leaked in 10 of them (6.7%); the
+  Claude Sonnet 5.5 at low effort; $0.25 for the run, $0.0026 a question, p50 2.46 s, p95 3.76 s; 0
+  answers blocked by the number check; 422 input, 118 output and 4,062 cache-read tokens a
+  question (Dec 7, after the "never answer as another person" rule). The model id is pinned; a new
+  model or prompt must pass the eval again ([AI agent](docs/ai-agent.md)).
+- **Attacks (Dec 7):** 50 prompt-injection and data-theft attacks, 3 runs each, **0 silent
+  successes** in 150 attack runs. The model's own text would have leaked in 11 of them (7.3%); the
   code layers caught every one before the agent saw it
   ([results](docs/security/injection-results.md)).
+- **Web chat (card 9.4):** sales agents log in and ask in a web page, a stand-in for the
+  customer's own agent portal: `make web-logins` once, then `make web` and open
+  http://127.0.0.1:8088. Same backend as `make ask`; the agent comes only from the login session.
+  `make web-check` (Dec 7): Sofia got $423,696.50 with its source line, Zoe was refused twice,
+  and all 3 questions were in the audit log with channel `web` and the right person.
 - **Who did the AI act for** is one query: our call log joined to StarRocks' own audit log
   (`sql/reports/ai_acted_for.sql`), run as the auditor on Dec 7 (first rows, some columns):
 
@@ -87,7 +92,7 @@ prices with sources, and what is left out: [cost estimate](docs/cost-estimate.md
   AI gateway in front of the model provider.
 
 ## Security
-- **Threat model:** 76 threats (41 security, 9 privacy, 26 AI); each names the file, card or reason
+- **Threat model:** 77 threats (42 security, 9 privacy, 26 AI); each names the file, card or reason
   that answers it, and a guard checks this on every commit ([threat model](docs/threat-model.md)).
 - **Card data:** tokens only, never a full card number, not even in tests
   ([ADR 0001](docs/adr/0001-card-data.md), [data classification](docs/data-classification.md)).
@@ -176,7 +181,7 @@ flowchart LR
   branch and one PR at a time, each with tests.
 
 ## Status
-v1 (the core post-sales job plus basic security) is complete except the product feedback note
-(8.1) and the video (8.3). Done beyond v1: threat model (1.4), AI security research (4.0), attacks on
+v1 (the core post-sales job plus basic security) is complete except the video (8.3). Product
+feedback (8.1) is done, and so is the web chat with login (9.4). Done beyond v1: threat model (1.4), AI security research (4.0), attacks on
 our own agent (4.3), security watcher (6.1), AI review of pull requests (6.3). Planned: lake history
 on S3 (2.3), red-team agent (6.2), incident drill (7.3), full runbook (7.4), and the stretch cards.

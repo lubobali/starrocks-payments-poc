@@ -64,7 +64,8 @@ This is the pattern StarRocks documents for running AI-written SQL "as the perso
 **Who the AI acts for, and the proof (card 4.2).** The chat backend is the only MCP client. It
 names the signed-in agent in `_meta` on every tool call; the model only chooses a tool and its
 arguments. **Trust boundary:** whoever controls the backend's session decides the person, so in
-production the backend sits behind SSO; in this PoC the "session" is `make ask AGENT=...`.
+production the backend sits behind SSO; in this PoC the "session" is `make ask AGENT=...`, or a login on the web chat
+(`make web`, card 9.4: password, server-side session, threat T42).
 Every call is logged with both identities and its StarRocks queryId before the result is used.
 
 | Control | How it is enforced | Evidence |

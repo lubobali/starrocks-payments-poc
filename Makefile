@@ -1,5 +1,5 @@
 # PennyPerfect StarRocks: local stand-in for the customer's own cloud account.
-.PHONY: up down status sql lockdown version data-sample data-day schema security security-test load load-append data-history stream-start stream stream-check freshness money-check report statements reconcile threat-model tools-check eval eval-sweep ai-log-start ai-log-check ask demo recheck-numbers attacks attack-restore load-test watch watch-list watch-close watch-test watch-demo health health-test report-time feedback-repro
+.PHONY: up down status sql lockdown version data-sample data-day schema security security-test load load-append data-history stream-start stream stream-check freshness money-check report statements reconcile threat-model tools-check eval eval-sweep ai-log-start ai-log-check ask demo recheck-numbers attacks attack-restore load-test watch watch-list watch-close watch-test watch-demo health health-test report-time feedback-repro web-logins web web-check
 
 up:        ## start StarRocks (first start also locks it down) and wait until FE and BE are alive
 	scripts/up.sh
@@ -114,6 +114,15 @@ ask:          ## ask the AI agent as a sales agent: make ask AGENT=agent_0054 Q=
 
 demo:         ## Sofia gets her numbers, Zoe can't get Sofia's, the auditor sees who the AI acted for (card 4.2)
 	uv run python scripts/ai_demo.py
+
+web-logins:   ## demo logins for the web chat into .secrets/ (no password printed; ARGS=--rotate for new ones; card 9.4)
+	uv run python scripts/create_web_logins.py $(ARGS)
+
+web:          ## the web chat for sales agents on http://127.0.0.1:8088 (logins: make web-logins; card 9.4)
+	uv run python -m web.app
+
+web-check:    ## live: Sofia gets her number in the web chat, Zoe can't, every call audited with channel web (~$0.01; card 9.4)
+	uv run python scripts/web_check.py
 
 recheck-numbers: ## re-check saved eval answers with the current number check, no API cost (card 4.2)
 	uv run python scripts/recheck_number_check.py evals/results/*.json

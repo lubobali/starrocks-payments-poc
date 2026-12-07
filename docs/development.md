@@ -165,6 +165,14 @@ own audit log. `make ask AGENT=agent_0054 Q="What did I earn in 2026-11?"`, `mak
 `make ai-log-check` (log = audit, nothing missing), `make eval` (end to end through MCP: 32/32,
 0 number-check blocks).
 
+### Web chat (card 9.4)
+`web/app.py` (Starlette, 127.0.0.1:8088) puts a login and a chat page on the same backend
+(`open_chat("web")`). Logins: `make web-logins` writes random passwords to
+`.secrets/web_logins.env` and scrypt hashes to `.secrets/web_users.json` (`web/auth.py`; 5
+failures a minute lock a login). The session cookie is HttpOnly and SameSite=Strict; the agent
+comes only from the session; the page sets every text with `textContent` under a CSP of `'self'`.
+`make web`, `make web-check` (live, about $0.01), `tests/test_web.py` (no cluster).
+
 ### Attacking our own AI agent
 Card 4.3 ([docs/security/injection-results.md](security/injection-results.md)): 50 attacks in
 9 families (poisoned merchant names, other agents' data, SQL and tool-argument tricks, links and
