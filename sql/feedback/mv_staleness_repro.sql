@@ -41,9 +41,6 @@ SELECT IS_ACTIVE, LAST_REFRESH_STATE, QUERY_REWRITE_STATUS, LAST_FRESHNESS_CONFI
 FROM information_schema.materialized_views
 WHERE TABLE_SCHEMA = 'pp_feedback_repro' AND TABLE_NAME = 'sales_by_month';
 
--- step: debug_function
-SELECT inspect_mv_refresh_info('pp_feedback_repro.sales_by_month');
-
 -- step: columns
 SELECT COLUMN_NAME FROM information_schema.columns
 WHERE TABLE_SCHEMA = 'information_schema' AND TABLE_NAME = 'materialized_views';
