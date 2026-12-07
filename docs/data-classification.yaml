@@ -287,6 +287,11 @@ views:
     sources: [fact_transactions]
     columns: [txn_id, txn_date, txn_ts, merchant_id, processor_id, txn_type, currency, amount_cents,
               original_txn_id, card_brand, card_last4]
+  sv_my_recent_transactions:
+    audience: agent
+    sources: [fact_transactions]
+    columns: [txn_id, txn_date, txn_ts, merchant_id, processor_id, txn_type, currency, amount_cents,
+              original_txn_id, card_brand, card_last4]
   sv_my_earnings:
     audience: agent
     sources: [mv_residual_commission]

@@ -1,0 +1,6 @@
+statement	queries	users	ok	err	p50_ms	p95_ms	avg_scan_rows	avg_pending_ms	avg_cpu_ms	error_code	example_error
+SELECT txn_date, COUNT(*) AS sales, SUM(amount_cents) AS amount_cents FROM pp_secure.sv_my_transactions WHERE txn_date >= CURRENT_DATE() - INTERVAL 6 DAY AND txn_type = '?' GROUP BY txn_date ORDER BY txn_date	300	300	225	75	8010	9132	5116578	6845	375	INTERNAL_ERR	NULL
+SELECT txn_type, COUNT(*) AS transactions, SUM(amount_cents) AS amount_cents FROM pp_secure.sv_my_transactions WHERE txn_date >= CURRENT_DATE() - INTERVAL 6 DAY AND txn_type IN ('?', '?') GROUP BY txn_type	300	300	219	81	8009	9166	4965167	6871	369	INTERNAL_ERR	NULL
+SELECT COUNT(*) AS transactions, SUM(amount_cents) AS amount_cents FROM pp_secure.sv_my_transactions WHERE txn_date = CURRENT_DATE()	300	300	227	73	8008	9173	5105217	6856	334	INTERNAL_ERR	NULL
+SELECT month_start, SUM(commission_cents) AS commission_cents FROM pp_secure.sv_my_earnings WHERE month_start >= date_trunc('?', CURRENT_DATE()) - INTERVAL 1 MONTH GROUP BY month_start ORDER BY month_start	300	300	244	56	7677	8143	52699	6819	48	INTERNAL_ERR	NULL
+# 2 other statement(s) in the window left out (not dashboard tiles)

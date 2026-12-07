@@ -1,0 +1,119 @@
+PLAN COST
+  CPU: 7.1341011044097824E16
+  Memory: 33.6
+
+PLAN FRAGMENT 0(F03)
+  Output Exprs:21: count | 22: sum
+  Input Partition: UNPARTITIONED
+  RESULT SINK
+
+  10:AGGREGATE (merge finalize)
+  |  aggregate: count[([21: count, BIGINT, false]); args: ; result: BIGINT; args nullable: true; result nullable: false], sum[([22: sum, BIGINT, true]); args: BIGINT; result: BIGINT; args nullable: true; result nullable: true]
+  |  cardinality: 1
+  |  column statistics:
+  |  * count-->[?, ?, 0.0, 8.0, 1.0] ESTIMATE
+  |  * sum-->[?, ?, 0.0, 8.0, 1.0] ESTIMATE
+  |
+  9:AGGREGATE (update serialize)
+  |  aggregate: count[(*); args: ; result: BIGINT; args nullable: false; result nullable: false], sum[([9: amount_cents, BIGINT, false]); args: BIGINT; result: BIGINT; args nullable: false; result nullable: true]
+  |  cardinality: 1
+  |  column statistics:
+  |  * count-->[?, ?, 0.0, 8.0, 1.0] ESTIMATE
+  |  * sum-->[?, ?, 0.0, 8.0, 1.0] ESTIMATE
+  |
+  8:Project
+  |  output columns:
+  |  9 <-> [9: amount_cents, BIGINT, false]
+  |  cardinality: 2.55E16
+  |  column statistics:
+  |  * amount_cents-->[?, ?, 0.0, 8.0, 114075.0] ESTIMATE
+  |
+  7:SELECT
+  |  predicates: 2: txn_date = '2026-12-06'
+  |  cardinality: 2.55E16
+  |  column statistics:
+  |  * txn_date-->[?, ?, 0.0, 4.0, 362.0] ESTIMATE
+  |  * agent_id-->[?, ?, 0.0, 8.0, 1.0] ESTIMATE
+  |  * amount_cents-->[?, ?, 0.0, 8.0, 114075.0] ESTIMATE
+  |  * agent_id-->[?, ?, 0.0, 8.0, 1.0] ESTIMATE
+  |
+  6:EXCHANGE
+     distribution type: GATHER
+     limit: 9.22E18
+     cardinality: 995302
+
+PLAN FRAGMENT 1(F00)
+
+  Input Partition: RANDOM
+  OutPut Partition: UNPARTITIONED
+  OutPut Exchange Id: 06
+
+  5:Project
+  |  output columns:
+  |  2 <-> [2: txn_date, DATE, false]
+  |  9 <-> [9: amount_cents, BIGINT, false]
+  |  limit: 9.22E18
+  |  cardinality: 995302
+  |  column statistics:
+  |  * txn_date-->[?, ?, 0.0, 4.0, 362.0] ESTIMATE
+  |  * amount_cents-->[?, ?, 0.0, 8.0, 114075.0] ESTIMATE
+  |
+  4:HASH JOIN
+  |  join op: INNER JOIN (BROADCAST)
+  |  equal join conjunct: [6: agent_id, BIGINT, false] = [15: agent_id, BIGINT, false]
+  |  build runtime filters:
+  |  - filter_id = 0, build_expr = (15: agent_id), remote = false
+  |  output columns: 2, 9
+  |  can local shuffle: true
+  |  limit: 9.22E18
+  |  cardinality: 995302
+  |  column statistics:
+  |  * txn_date-->[?, ?, 0.0, 4.0, 362.0] ESTIMATE
+  |  * agent_id-->[?, ?, 0.0, 8.0, 1.0] ESTIMATE
+  |  * amount_cents-->[?, ?, 0.0, 8.0, 114075.0] ESTIMATE
+  |  * agent_id-->[?, ?, 0.0, 8.0, 1.0] ESTIMATE
+  |
+  |----3:EXCHANGE
+  |       distribution type: BROADCAST
+  |       cardinality: 1
+  |
+  0:OlapScanNode
+     table: fact_transactions, rollup: fact_transactions
+     preAggregation: on
+     partitionsRatio=367/367, tabletsRatio=734/734
+     tabletList=17628,17630,17698,17700,17710,17712,17717,17719,17724,17726 ...
+     actualRows=295604833, avgRowSize=20.0
+     cardinality: 295604837
+     probe runtime filters:
+     - filter_id = 0, probe_expr = (6: agent_id)
+     column statistics:
+     * txn_date-->[?, ?, 0.0, 4.0, 362.0] ESTIMATE
+     * agent_id-->[?, ?, 0.0, 8.0, 297.0] ESTIMATE
+     * amount_cents-->[?, ?, 0.0, 8.0, 114075.0] ESTIMATE
+
+PLAN FRAGMENT 2(F01)
+
+  Input Partition: RANDOM
+  OutPut Partition: UNPARTITIONED
+  OutPut Exchange Id: 03
+
+  2:Project
+  |  output columns:
+  |  15 <-> [15: agent_id, BIGINT, false]
+  |  cardinality: 1
+  |  column statistics:
+  |  * agent_id-->[?, ?, 0.0, 8.0, 1.0] ESTIMATE
+  |
+  1:OlapScanNode
+     table: dim_agent, rollup: dim_agent
+     preAggregation: on
+     Predicates: DictDecode([47: status, INT, false], [<place-holder> = '?']), [18: db_user, VARCHAR(64), false] = regexp_extract[('?', '?', 1); args: VARCHAR,VARCHAR,BIGINT; result: VARCHAR; args nullable: false; result nullable: true]
+     dict_col=status
+     partitionsRatio=1/1, tabletsRatio=16/16
+     tabletList=13016,13018,13020,13022,13024,13026,13028,13030,13032,13034 ...
+     actualRows=300, avgRowSize=24.0
+     cardinality: 1
+     column statistics:
+     * agent_id-->[?, ?, 0.0, 8.0, 1.0] ESTIMATE
+     * db_user-->[?, ?, 0.0, 10.0, 1.0] ESTIMATE
+     * status-->[?, ?, 0.0, 6.0, 1.0] ESTIMATE

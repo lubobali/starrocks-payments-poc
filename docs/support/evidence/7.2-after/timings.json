@@ -1,0 +1,86 @@
+{
+ "label": "7.2 after: Monday 9:00",
+ "layer": "dashboard",
+ "agents": 300,
+ "started": "2026-12-06T23:57:47+00:00",
+ "ended": "2026-12-06T23:58:47+00:00",
+ "dashboard": {
+  "calls": 300,
+  "ok": 300,
+  "errors": {},
+  "per_second": 5.0,
+  "p50_s": 0.078,
+  "p95_s": 0.237,
+  "p99_s": 0.317,
+  "max_s": 0.363
+ },
+ "tiles": {
+  "01_today_so_far": {
+   "calls": 300,
+   "ok": 300,
+   "errors": {},
+   "per_second": 5.0,
+   "p50_s": 0.075,
+   "p95_s": 0.225,
+   "p99_s": 0.304,
+   "max_s": 0.36
+  },
+  "02_this_week_by_day": {
+   "calls": 300,
+   "ok": 300,
+   "errors": {},
+   "per_second": 5.0,
+   "p50_s": 0.076,
+   "p95_s": 0.232,
+   "p99_s": 0.31,
+   "max_s": 0.359
+  },
+  "03_month_to_date_commission": {
+   "calls": 300,
+   "ok": 300,
+   "errors": {},
+   "per_second": 5.0,
+   "p50_s": 0.074,
+   "p95_s": 0.202,
+   "p99_s": 0.306,
+   "max_s": 0.358
+  },
+  "04_refunds_chargebacks_7d": {
+   "calls": 300,
+   "ok": 300,
+   "errors": {},
+   "per_second": 5.0,
+   "p50_s": 0.075,
+   "p95_s": 0.22,
+   "p99_s": 0.303,
+   "max_s": 0.358
+  }
+ },
+ "tile_errors": {},
+ "finance_report": {
+  "calls": 6,
+  "ok": 6,
+  "errors": {},
+  "per_second": null,
+  "p50_s": 0.062,
+  "p95_s": 0.223,
+  "p99_s": 0.223,
+  "max_s": 0.223
+ },
+ "starrocks_cpu_pct": {
+  "median": 170.595,
+  "max": 540.09
+ },
+ "settings": {
+  "enable_query_queue_select": "true",
+  "enable_group_level_query_queue": "true",
+  "query_queue_pending_timeout_second": "8",
+  "enable_query_queue_v2": "true",
+  "query_queue_v2_concurrency_level": "4",
+  "rg_agents_classifier_on": true,
+  "pipeline_dop_tool_queries": 1,
+  "max_parallel_tool_calls": 64
+ },
+ "hardware": "single laptop: Apple M1 Pro, 10 cores, 16 GB (Docker 8 GB); 1 FE + 1 BE",
+ "data": "scaled data: 294M transactions, 5,000 merchants, 300 agents"
+}

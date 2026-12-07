@@ -70,17 +70,30 @@ def main() -> int:
          f"min(merchant_id) FROM pennyperfect.dim_merchant WHERE agent_id = {aid}) "
          "AND txn_date >= '2026-11-01' ORDER BY txn_ts DESC LIMIT 20"),
     ]  # fmt: skip
+    # Card 7.2: the dashboard's "today so far" tile, on the 35-day view. On sv_my_transactions it
+    # read all partitions (0.5-0.9 s alone, timeouts at 300 agents); its own, stricter target.
+    today = ("Dashboard: today so far (recent view)",
+             "SELECT count(*), sum(amount_cents) FROM pp_secure.sv_my_recent_transactions "
+             "WHERE txn_date = CURRENT_DATE()",
+             "SELECT count(*), sum(amount_cents) FROM pennyperfect.fact_transactions "
+             f"WHERE agent_id = {aid} AND txn_date = CURRENT_DATE()")  # fmt: skip
+    cases.append(today)
     print(f"{agent} (agent_id {aid}); {RUNS} runs each after 1 warm-up; seconds")
     print(f"{'question':48} {'view median':>11} {'worst':>6}   {'root median':>11} {'worst':>6}")
-    worst = 0.0
+    worst, today_worst = 0.0, 0.0
     for label, view_q, base_q in cases:
         vm, vw = bench(agent, view_q)
         bm, bw = bench("root", base_q)
         worst = max(worst, vw)
+        if label == today[0]:
+            today_worst = vw
         print(f"{label:48} {vm:11.2f} {vw:6.2f}   {bm:11.2f} {bw:6.2f}")
     ok = worst < 1.0
     print(f"{'OK' if ok else 'FAIL'}: worst run through the views {worst:.2f} s (target < 1 s)")
-    return 0 if ok else 1
+    ok_today = today_worst < 0.3
+    print(f"{'OK' if ok_today else 'FAIL'}: dashboard today tile worst {today_worst:.2f} s "
+          "(target < 0.3 s, card 7.2)")  # fmt: skip
+    return 0 if ok and ok_today else 1
 
 
 if __name__ == "__main__":

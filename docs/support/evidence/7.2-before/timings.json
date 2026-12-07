@@ -1,0 +1,92 @@
+{
+ "label": "7.2 before: Monday 9:00",
+ "layer": "dashboard",
+ "agents": 300,
+ "started": "2026-12-06T23:46:41+00:00",
+ "dashboard": {
+  "calls": 300,
+  "ok": 201,
+  "errors": {
+   "failed dashboards": 99
+  },
+  "per_second": 4.5,
+  "p50_s": 7.991,
+  "p95_s": 9.283,
+  "p99_s": 9.93,
+  "max_s": 10.306
+ },
+ "tiles": {
+  "01_today_so_far": {
+   "calls": 227,
+   "ok": 227,
+   "errors": {},
+   "per_second": 3.4,
+   "p50_s": 8.086,
+   "p95_s": 9.506,
+   "p99_s": 10.178,
+   "max_s": 10.468
+  },
+  "02_this_week_by_day": {
+   "calls": 225,
+   "ok": 225,
+   "errors": {},
+   "per_second": 3.4,
+   "p50_s": 8.007,
+   "p95_s": 9.385,
+   "p99_s": 9.963,
+   "max_s": 10.288
+  },
+  "03_month_to_date_commission": {
+   "calls": 244,
+   "ok": 244,
+   "errors": {},
+   "per_second": 3.6,
+   "p50_s": 7.521,
+   "p95_s": 8.265,
+   "p99_s": 8.587,
+   "max_s": 8.688
+  },
+  "04_refunds_chargebacks_7d": {
+   "calls": 219,
+   "ok": 219,
+   "errors": {},
+   "per_second": 3.3,
+   "p50_s": 8.038,
+   "p95_s": 9.381,
+   "p99_s": 9.917,
+   "max_s": 10.27
+  }
+ },
+ "tile_errors": {
+  "02_this_week_by_day: Failed to allocate resource to query: pending timeout [#s], ": 75,
+  "03_month_to_date_commission: Failed to allocate resource to query: pending timeout [#s], ": 56,
+  "01_today_so_far: Failed to allocate resource to query: pending timeout [#s], ": 73,
+  "04_refunds_chargebacks_7d: Failed to allocate resource to query: pending timeout [#s], ": 81
+ },
+ "finance_report": {
+  "calls": 5,
+  "ok": 5,
+  "errors": {},
+  "per_second": null,
+  "p50_s": 7.478,
+  "p95_s": 8.095,
+  "p99_s": 8.095,
+  "max_s": 8.095
+ },
+ "starrocks_cpu_pct": {
+  "median": 1053.68,
+  "max": 1134.64
+ },
+ "settings": {
+  "enable_query_queue_select": "true",
+  "enable_group_level_query_queue": "true",
+  "query_queue_pending_timeout_second": "8",
+  "enable_query_queue_v2": "true",
+  "query_queue_v2_concurrency_level": "4",
+  "rg_agents_classifier_on": true,
+  "pipeline_dop_tool_queries": 1,
+  "max_parallel_tool_calls": 64
+ },
+ "hardware": "single laptop: Apple M1 Pro, 10 cores, 16 GB (Docker 8 GB); 1 FE + 1 BE",
+ "data": "scaled data: 294M transactions, 5,000 merchants, 300 agents"
+}

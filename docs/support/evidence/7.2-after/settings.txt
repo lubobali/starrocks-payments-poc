@@ -1,0 +1,32 @@
+enable_group_level_query_queue	true
+enable_query_queue_load	false
+enable_query_queue_select	true
+enable_query_queue_statistic	false
+query_queue_concurrency_limit	0
+query_queue_cpu_used_permille_limit	0
+query_queue_driver_high_water	-1
+query_queue_driver_low_water	-1
+query_queue_fresh_resource_usage_interval_ms	5000
+query_queue_max_queued_queries	1024
+query_queue_mem_used_pct_limit	0.0
+query_queue_pending_timeout_second	8
+enable_query_queue_v2	[]	true	boolean	false
+query_queue_v2_concurrency_level	[]	4	int	true
+query_queue_v2_cpu_costs_per_slot	[]	1000000000	long	true
+query_queue_v2_mem_bytes_per_slot	[]	0	long	true
+query_queue_v2_num_rows_per_slot	[]	4096	int	true
+query_queue_v2_schedule_strategy	[]	SWRR	String	true	Schedule strategy of pending queries: SWRR/SJF
+*************************** 1. row ***************************
+rg_agents
+29789
+null
+null
+30.0%
+30
+400000000
+2147483648
+100
+100%
+(id=36214, weight=1.0, role=pp_agent)
+
+4.1.8-b16342f

@@ -98,3 +98,33 @@ OK: sent = loaded + rejected + filtered + waiting       (generation 2: consumed 
 **Why nothing is lost or doubled:** messages that arrive during the switch wait in Redpanda; the new
 job starts at the first offset the old one never read. If a message were read twice, the Primary Key
 table would keep one row.
+
+## 3. "Dashboards time out at login time" (many users open dashboards together)
+
+**Seen in:** card 7.2 reproduction, Dec 6, 2026. StarRocks 4.1.8, 300 agents in 60 s.
+Full ticket: [support/ticket-7.2-monday-dashboard.md](support/ticket-7.2-monday-dashboard.md).
+
+**What the customer sees:** at the same time every week (Monday login), many dashboards fail or take
+8-10 s; later in the morning they are fine. Other users (finance) slow down at the same moment.
+
+### Diagnose (10 minutes, no data access needed)
+1. Collect the pack: `uv run python scripts/evidence_pack.py --tile <tile> --agent <user> --run
+   <load-test result> --out <dir>` (or ask the customer's DBA for the same files).
+2. Errors: `Failed to allocate resource to query: pending timeout` = queries waited in the query
+   queue for `query_queue_pending_timeout_second` and were dropped. The queue is the symptom; look
+   for what keeps the cluster busy.
+3. `audit_summary.tsv`: which statement has the most `avg_scan_rows` and `avg_pending_ms`.
+4. `explain_costs_<tile>.txt`: `partitionsRatio=N/N` for a query about a few days = no pruning.
+5. `profile_<tile>.txt`: `RawRowsRead`, scan time. Compare with how many rows the tile needs.
+6. `schema.sql`: a filter that cannot reach the scan. In our secure views, the agent's own filter
+   stays above the `LIMIT` fence on purpose (side channel): do not remove the fence.
+
+### Fix
+Put the date window inside the view (a constant), not in the caller's filter:
+`sv_my_recent_transactions` (35 days, `sql/08_security.sql`). Point recent-days tiles at it; whole
+months read `sv_my_earnings`. Customer-ready: [support/fix-7.2.sql](support/fix-7.2.sql).
+Drill result: 99 of 300 dashboards failed → 0; p95 9.3 s → 0.24 s; partitions 367 → 32.
+
+### Verify
+`EXPLAIN` shows about 35 partitions; `make security-test` passes (it probes the new view and
+times the today tile, target < 0.3 s); `make load-test ARGS="--layer dashboard"` shows 0 failures.
