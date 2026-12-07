@@ -23,6 +23,7 @@ params:
   table_timestamp_format: '%Y-%m-%d'
   allow_render_html: false
   include_search: false
+  page_length: 0
   show_cell_bars: false
   column_config:
     Commission ($):
@@ -37,9 +38,10 @@ query_context: '{"datasource": {"id": 6, "type": "table"}, "force": false, "quer
   AS DECIMAL(38, 2)) / 100"}], "timeseries_limit_metric": {"expressionType": "SQL",
   "label": "Commission ($)", "sqlExpression": "CAST(SUM(commission_cents) AS DECIMAL(38,
   2)) / 100"}, "order_desc": true, "table_timestamp_format": "%Y-%m-%d", "allow_render_html":
-  false, "include_search": false, "show_cell_bars": false, "column_config": {"Commission
-  ($)": {"d3NumberFormat": "$,.2f"}}}, "result_format": "json", "result_type": "full"}'
+  false, "include_search": false, "page_length": 0, "show_cell_bars": false, "column_config":
+  {"Commission ($)": {"d3NumberFormat": "$,.2f"}}}, "result_format": "json", "result_type":
+  "full"}'
 cache_timeout: null
-uuid: 33b0e5b7-343f-4be2-b74b-813d31c3af87
+uuid: 3fca2b04-2e9a-4d5a-95d8-6ea3e29835aa
 version: 1.0.0
-dataset_uuid: 1b35b929-c5f9-46b8-948f-d3b285f9afe0
+dataset_uuid: 9ba4e2cf-f9e5-40f3-bbf0-d51474a2cc9f

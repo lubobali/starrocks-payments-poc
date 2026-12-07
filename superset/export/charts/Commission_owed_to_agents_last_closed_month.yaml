@@ -31,6 +31,6 @@ query_context: '{"datasource": {"id": 1, "type": "table"}, "force": false, "quer
   / 100"}, "y_axis_format": "$,.2f", "header_font_size": 0.3, "subheader_font_size":
   0.125}, "result_format": "json", "result_type": "full"}'
 cache_timeout: null
-uuid: 2460ead1-f5f1-4ac6-ba21-a7085faf9023
+uuid: e26c77cb-5041-4ed3-a979-02624fd23cc4
 version: 1.0.0
-dataset_uuid: 8e587fc7-b0f6-42f9-906f-ed411b52b007
+dataset_uuid: 82ec601f-af81-43dc-9afd-40eb81dd4419

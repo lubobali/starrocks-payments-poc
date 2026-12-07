@@ -40,7 +40,18 @@ DENY = re.compile(
     r"^(can_write|can_csv|can_export|can_import|can_view_query|can_upload|"
     r"can_execute_sql_query|can_estimate_query_cost|can_format_sql|can_tag)"
 )
-DENY_MENUS = {"SQL Lab", "SQL Editor", "Saved Queries", "Query Search", "Upload a CSV"}
+DENY_MENUS = {
+    "SQL Lab",
+    "SQL Editor",
+    "Saved Queries",
+    "Query Search",
+    "Upload a CSV",
+    "Charts",
+    "Datasets",
+}  # viewers see the Dashboards menu only (no empty chart editor)
+# Charts renamed since an earlier run: deleted on setup so no orphan stays behind.
+RETIRED_CHARTS = ("Commission by agent, last closed month (top 20)",
+                  "Top 10 merchants by residual, last closed month")  # fmt: skip
 
 
 def usd(col: str, label: str) -> dict:
@@ -176,7 +187,7 @@ CHARTS = {
                 width=6,
             ),
             dict(
-                name="Commission by agent, last closed month (top 20)",
+                name="Commission owed by agent, last closed month",
                 viz="table",
                 ds="fin_earnings",
                 groupby=["agent_id", "agent_name"],  # names repeat: 3 agents are
@@ -184,7 +195,9 @@ CHARTS = {
                 metrics=[usd("commission_cents", "Commission ($)")],
                 where=LAST_CLOSED,
                 order=(0, False),
-                row_limit=20,
+                row_limit=1000,  # all 300 agents: finance pays every one, not a top 20
+                page_length=20,
+                search=True,
                 width=6,
             ),
         ],
@@ -210,14 +223,16 @@ CHARTS = {
                 width=7,
             ),
             dict(
-                name="Top 10 merchants by residual, last closed month",
+                name="Merchants by residual, last closed month",
                 viz="table",
                 ds="fin_earnings",
                 groupby=["merchant_id", "merchant_name", "processor_name"],
                 metrics=[usd("residual_cents", "Residual ($)")],
                 where=LAST_CLOSED,
                 order=(0, False),
-                row_limit=10,
+                row_limit=10000,  # all 5,000 merchants (Superset's ROW_LIMIT); biggest first
+                page_length=20,
+                search=True,
                 width=5,
             ),
         ],
@@ -349,7 +364,8 @@ def form_and_query(spec: dict, ds_id: int) -> tuple[dict, dict]:
             order_desc=not asc,
             table_timestamp_format="%Y-%m-%d",
             allow_render_html=False,
-            include_search=False,
+            include_search=spec.get("search", False),
+            page_length=spec.get("page_length", 0),
             show_cell_bars=False,
             column_config={
                 m["label"]: {"d3NumberFormat": number_format(m["label"])} for m in spec["metrics"]
@@ -371,10 +387,10 @@ def delete_ours(api: Superset) -> None:
     for title in CHARTS:
         for d in api.find("dashboard", "dashboard_title", title):
             api.call("DELETE", f"/api/v1/dashboard/{d['id']}")
-    for rows in CHARTS.values():
-        for spec in (s for row in rows for s in row):
-            for c in api.find("chart", "slice_name", spec["name"]):
-                api.call("DELETE", f"/api/v1/chart/{c['id']}")
+    names = [s["name"] for rows in CHARTS.values() for row in rows for s in row]
+    for name in (*names, *RETIRED_CHARTS):
+        for c in api.find("chart", "slice_name", name):
+            api.call("DELETE", f"/api/v1/chart/{c['id']}")
     for table, _ in DATASETS.values():
         for d in api.find("dataset", "table_name", table):
             api.call("DELETE", f"/api/v1/dataset/{d['id']}")

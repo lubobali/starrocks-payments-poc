@@ -26,7 +26,7 @@ extra: null
 normalize_columns: false
 always_filter_main_dttm: false
 folders: null
-uuid: ab9afbd8-0c47-4125-bd59-068600e5763a
+uuid: b7aa9480-2711-42d2-b0ea-f05362d7a079
 metrics:
 - metric_name: count
   verbose_name: COUNT(*)

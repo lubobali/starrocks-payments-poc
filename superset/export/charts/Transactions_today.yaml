@@ -23,6 +23,6 @@ query_context: '{"datasource": {"id": 4, "type": "table"}, "force": false, "quer
   "Transactions", "sqlExpression": "SUM(transactions)"}, "y_axis_format": ",d", "header_font_size":
   0.3, "subheader_font_size": 0.125}, "result_format": "json", "result_type": "full"}'
 cache_timeout: null
-uuid: 9d455039-2120-40c8-9ded-76e7e8711e77
+uuid: 06cd305b-2901-43cd-bd25-08686a2a1f4c
 version: 1.0.0
-dataset_uuid: 8636c0dc-5da9-42c6-b6c7-a335a533bcb4
+dataset_uuid: 050c6a99-81e6-4253-afa0-4f3752ce43a9

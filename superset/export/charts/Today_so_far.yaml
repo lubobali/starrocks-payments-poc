@@ -24,6 +24,6 @@ query_context: '{"datasource": {"id": 4, "type": "table"}, "force": false, "quer
   AS DECIMAL(38, 2)) / 100"}, "y_axis_format": "$,.2f", "header_font_size": 0.3, "subheader_font_size":
   0.125}, "result_format": "json", "result_type": "full"}'
 cache_timeout: null
-uuid: c839949e-41bc-4f7b-842f-ef5106b3ac12
+uuid: 5c261818-dccc-455b-bc3b-4e77f10494ba
 version: 1.0.0
-dataset_uuid: 8636c0dc-5da9-42c6-b6c7-a335a533bcb4
+dataset_uuid: 050c6a99-81e6-4253-afa0-4f3752ce43a9

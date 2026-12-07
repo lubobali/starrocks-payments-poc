@@ -91,7 +91,7 @@ def test_viewer_roles_lose_write_export_and_sql():
         assert setup.DENY.match(perm), perm
     for perm in ("can_read", "can_explore_json", "can_dashboard"):
         assert not setup.DENY.match(perm), perm
-    assert {"SQL Lab", "SQL Editor", "Saved Queries"} <= setup.DENY_MENUS
+    assert {"SQL Lab", "SQL Editor", "Saved Queries", "Charts", "Datasets"} <= setup.DENY_MENUS
     assert setup.DASHBOARD_ROLES == {"Month-end close": "PP Finance", "My home": "PP Agent"}
 
 

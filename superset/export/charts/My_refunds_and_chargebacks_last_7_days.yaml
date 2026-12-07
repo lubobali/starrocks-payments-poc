@@ -26,6 +26,7 @@ params:
   table_timestamp_format: '%Y-%m-%d'
   allow_render_html: false
   include_search: false
+  page_length: 0
   show_cell_bars: false
   column_config:
     Count:
@@ -44,10 +45,11 @@ query_context: '{"datasource": {"id": 7, "type": "table"}, "force": false, "quer
   "SQL", "label": "Amount ($)", "sqlExpression": "CAST(SUM(amount_cents) AS DECIMAL(38,
   2)) / 100"}], "timeseries_limit_metric": {"expressionType": "SQL", "label": "Count",
   "sqlExpression": "SUM(transactions)"}, "order_desc": true, "table_timestamp_format":
-  "%Y-%m-%d", "allow_render_html": false, "include_search": false, "show_cell_bars":
-  false, "column_config": {"Count": {"d3NumberFormat": ",d"}, "Amount ($)": {"d3NumberFormat":
-  "$,.2f"}}}, "result_format": "json", "result_type": "full"}'
+  "%Y-%m-%d", "allow_render_html": false, "include_search": false, "page_length":
+  0, "show_cell_bars": false, "column_config": {"Count": {"d3NumberFormat": ",d"},
+  "Amount ($)": {"d3NumberFormat": "$,.2f"}}}, "result_format": "json", "result_type":
+  "full"}'
 cache_timeout: null
-uuid: 7f880529-8f84-4bc3-af9f-97065f8d1589
+uuid: 968656fd-a8c9-40f4-ac14-4e9bb8b80952
 version: 1.0.0
-dataset_uuid: ce0c8924-52fd-4326-891a-911ac762886d
+dataset_uuid: 84548d8c-5cef-403b-8152-fab4b0758776

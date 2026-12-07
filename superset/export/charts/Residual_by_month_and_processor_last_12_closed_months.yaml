@@ -44,6 +44,6 @@ query_context: '{"datasource": {"id": 1, "type": "table"}, "force": false, "quer
   "$,.0f", "show_legend": true, "rich_tooltip": true, "x_axis_time_format": "%b %Y",
   "xAxisLabelRotation": 45}, "result_format": "json", "result_type": "full"}'
 cache_timeout: null
-uuid: 08232a90-fc28-4ec5-90ad-4d56ecdd5cd2
+uuid: a1161865-6014-4264-ab9a-d27729ee9c5e
 version: 1.0.0
-dataset_uuid: 8e587fc7-b0f6-42f9-906f-ed411b52b007
+dataset_uuid: 82ec601f-af81-43dc-9afd-40eb81dd4419

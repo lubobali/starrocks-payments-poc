@@ -25,6 +25,7 @@ params:
   table_timestamp_format: '%Y-%m-%d'
   allow_render_html: false
   include_search: false
+  page_length: 0
   show_cell_bars: false
   column_config:
     Latest transaction (UTC):
@@ -43,11 +44,11 @@ query_context: '{"datasource": {"id": 3, "type": "table"}, "force": false, "quer
   {"expressionType": "SQL", "label": "Transactions today", "sqlExpression": "SUM(transactions)"}],
   "timeseries_limit_metric": {"expressionType": "SQL", "label": "Latest transaction
   (UTC)", "sqlExpression": "MAX(latest_txn_ts)"}, "order_desc": true, "table_timestamp_format":
-  "%Y-%m-%d", "allow_render_html": false, "include_search": false, "show_cell_bars":
-  false, "column_config": {"Latest transaction (UTC)": {"d3NumberFormat": "SMART_NUMBER"},
-  "Transactions today": {"d3NumberFormat": ",d"}}}, "result_format": "json", "result_type":
-  "full"}'
+  "%Y-%m-%d", "allow_render_html": false, "include_search": false, "page_length":
+  0, "show_cell_bars": false, "column_config": {"Latest transaction (UTC)": {"d3NumberFormat":
+  "SMART_NUMBER"}, "Transactions today": {"d3NumberFormat": ",d"}}}, "result_format":
+  "json", "result_type": "full"}'
 cache_timeout: null
-uuid: 82b4db63-cb5f-4c47-9ee4-f3a8fe234933
+uuid: 367a5913-a426-4537-b526-76be3dde8d2e
 version: 1.0.0
-dataset_uuid: f0fe2b36-578e-4174-9602-d65bbadc5717
+dataset_uuid: 7f193d15-3b6b-42cd-8a3a-7908a75a1295

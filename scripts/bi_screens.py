@@ -4,7 +4,8 @@
     make bi-screens    (after make bi-setup; Playwright with a pinned version, headless Chromium)
 
 1. Logs in through Superset's login page as finance_demo, agent_0054 (Sofia) and agent_0121 (Zoe)
-   and saves each one's dashboard to docs/images/ (fictional data).
+   and saves each one's dashboard to docs/images/ (fictional data). No chart may show an error or
+   a warning icon, and viewers see the Dashboards menu only.
 2. HTML probe: a throwaway chart whose only value is a merchant name holding HTML and a script
    (like the planted names of card 4.3). Opened in the browser as the admin, the script must not
    run and no <img> may appear. The probe chart and dataset are deleted after.
@@ -28,6 +29,10 @@ SHOTS = [
     ("agent_0054", "my-home", "superset-my-home-sofia.png"),
     ("agent_0121", "my-home", "superset-my-home-zoe.png"),
 ]
+WARNING_ICON = (
+    ".dashboard-component-chart-holder [aria-label*='warning'], "
+    ".dashboard-component-chart-holder .anticon-warning"
+)
 PROBE_NAME = "pp_html_probe"
 PROBE_SQL = (
     'SELECT \'Probe <b>Bold</b> <img src=x onerror="window.__pp_xss=1"> '
@@ -112,12 +117,18 @@ def main() -> int:
             page.goto(f"{BASE}/superset/dashboard/{slug}/?standalone=1")
             n = wait_for_charts(page)
             errors = page.locator(".alert-danger, [role=alert]:has-text('Error')").count()
+            warnings = page.locator(WARNING_ICON).count()  # e.g. "row limit reached"
             page.screenshot(path=str(IMAGES / file), full_page=True)
-            good = n > 0 and errors == 0
+            page.goto(f"{BASE}/dashboard/list/")
+            page.wait_for_load_state("networkidle", timeout=60000)
+            menus = [m for m in ("Charts", "Datasets", "SQL") if page.locator(
+                f'[data-test=navbar-top] [role=menuitem]:has-text("{m}")').count()]  # fmt: skip
+            good = n > 0 and errors == 0 and warnings == 0 and not menus
             ok &= good
             print(
                 ("ok   " if good else "FAIL ") + f"{user}: {slug} shows {n} charts, "
-                f"{errors} errors -> docs/images/{file}"
+                f"{errors} errors, {warnings} warnings, extra menus {menus or 'none'} "
+                f"-> docs/images/{file}"
             )
             page.close()
         ok &= probe(browser, pw["pp_bi_admin"])

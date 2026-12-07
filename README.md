@@ -101,13 +101,15 @@ month is final) and **"My home"** for the agents (the Monday dashboard of card 7
   with `EXECUTE AS "<user>" WITH NO REVERT`; its own login (`pp_bi`) reads no data alone (only a one-constant view it needs to connect). So
   StarRocks' secure views decide the rows, the same model as the AI, and the audit log names the
   person. Agents' dashboard queries run in the agents' resource group (`rg_agents`, checked).
-- `make bi-check` (Dec 7), 23 checks, all passed:
+- `make bi-check` (Dec 7), 24 checks, all passed:
   - finance numbers equal the reports **to the cent**: 12-month residual, 36 cells, $41,286,314.40;
     the 22 month × processor lines with statement exceptions; last month's commission $3,733,866.41;
   - Sofia and Zoe get their own numbers from the same chart ($423,696.50 and $5,281.61 for
     November);
   - the per-user cache holds: Zoe right after Sofia gets her own;
   - an agent can't open the finance dashboard; CSV export and SQL Lab are refused;
+  - commission owed to all 300 agents and residual for all 5,000 merchants, searchable; no
+    chart hits its row limit (no partial data);
   - every chart answers in under 1 s without cache (15 loads: slowest 0.18 s, median 0.16 s).
 - **Found while building:** 3 agents share the name "Sofia Okafor". A chart grouped by name
   added their commission together ($434,157.80 instead of $423,696.50); it now groups by agent

@@ -136,12 +136,12 @@ def finance(api: Superset) -> list[int]:
         f"last closed month's commission ${Decimal(got_c) / 100:,.2f} equals the view",
     )
     # 1d. commission by agent: one row per agent id (names repeat), equal to the view
-    res, _ = data(api, ids["Commission by agent, last closed month (top 20)"])
+    res, _ = data(api, ids["Commission owed by agent, last closed month"])
     got = {int(r["agent_id"]): cents(r["Commission ($)"]) for r in res["data"]}
     rc, rows = sr(
         "SELECT agent_id, SUM(commission_cents) c FROM pp_secure.sv_fin_earnings WHERE "
         "month_start = date_trunc('month', CURRENT_DATE()) - INTERVAL 1 MONTH "
-        "GROUP BY agent_id ORDER BY c DESC LIMIT 20;",
+        "GROUP BY agent_id;",
         "finance_demo",
     )
     want = {int(r[0]): int(r[1]) for r in rows}
@@ -152,7 +152,7 @@ def finance(api: Superset) -> list[int]:
     )
     check(
         rc == 0 and rc2 == 0 and got == want and 54 in got and int(named[0][0]) > 1,
-        f"commission by agent: top 20 per agent id equal the view (agent 54 Sofia "
+        f"commission by agent: all {len(got)} agents, per agent id, equal the view (agent 54 Sofia "
         f"${Decimal(got.get(54, 0)) / 100:,.2f}; {named[0][0] if named else '?'} agents share "
         "her name and are not added together)",
     )
@@ -221,11 +221,18 @@ def refusals(fin: Superset, fin_chart_ids: list[int], apis: dict, agent_chart: i
 
 
 def speed(fin: Superset, apis: dict) -> None:
-    worst = []
+    worst, at_limit = [], []
     for api in (fin, apis["agent_0054"]):
         for name, cid in charts_by_name(api).items():
-            _, sec = data(api, cid, force=True)
+            res, sec = data(api, cid, force=True)
             worst.append((sec, f"{api.username}: {name}"))
+            limit = json.loads(api.call("GET", f"/api/v1/chart/{cid}")["result"]["params"]).get(
+                "row_limit"
+            )
+            if limit and res["rowcount"] >= int(limit):
+                at_limit.append(f"{name} ({res['rowcount']} of {limit})")
+    # Superset shows "row limit reached, the chart may show partial data" when this happens
+    check(not at_limit, f"no chart reached its row limit (no partial data) {at_limit or ''}")
     worst.sort(reverse=True)
     check(
         worst[0][0] < 1.0,

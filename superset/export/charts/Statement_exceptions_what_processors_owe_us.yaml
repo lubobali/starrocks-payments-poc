@@ -33,6 +33,7 @@ params:
   table_timestamp_format: '%Y-%m-%d'
   allow_render_html: false
   include_search: false
+  page_length: 0
   show_cell_bars: false
   column_config:
     Exceptions:
@@ -60,11 +61,12 @@ query_context: '{"datasource": {"id": 2, "type": "table"}, "force": false, "quer
   "SQL", "label": "Unknown ($)", "sqlExpression": "CAST(SUM(unknown_cents) AS DECIMAL(38,
   2)) / 100"}], "timeseries_limit_metric": {"expressionType": "SQL", "label": "Exceptions",
   "sqlExpression": "SUM(exceptions)"}, "order_desc": true, "table_timestamp_format":
-  "%Y-%m-%d", "allow_render_html": false, "include_search": false, "show_cell_bars":
-  false, "column_config": {"Exceptions": {"d3NumberFormat": ",d"}, "Owed to us ($)":
-  {"d3NumberFormat": "$,.2f"}, "Over-paid ($)": {"d3NumberFormat": "$,.2f"}, "Unknown
-  ($)": {"d3NumberFormat": "$,.2f"}}}, "result_format": "json", "result_type": "full"}'
+  "%Y-%m-%d", "allow_render_html": false, "include_search": false, "page_length":
+  0, "show_cell_bars": false, "column_config": {"Exceptions": {"d3NumberFormat": ",d"},
+  "Owed to us ($)": {"d3NumberFormat": "$,.2f"}, "Over-paid ($)": {"d3NumberFormat":
+  "$,.2f"}, "Unknown ($)": {"d3NumberFormat": "$,.2f"}}}, "result_format": "json",
+  "result_type": "full"}'
 cache_timeout: null
-uuid: 3a8166d5-a64d-476d-a53d-13c18105975d
+uuid: 4c4cfa36-d8a2-430c-b524-e46302d6ee28
 version: 1.0.0
-dataset_uuid: ab9afbd8-0c47-4125-bd59-068600e5763a
+dataset_uuid: b7aa9480-2711-42d2-b0ea-f05362d7a079

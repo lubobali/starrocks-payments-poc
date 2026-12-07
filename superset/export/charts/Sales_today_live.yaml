@@ -28,6 +28,6 @@ query_context: '{"datasource": {"id": 3, "type": "table"}, "force": false, "quer
   "CAST(SUM(amount_cents) AS DECIMAL(38, 2)) / 100"}, "y_axis_format": "$,.2f", "header_font_size":
   0.3, "subheader_font_size": 0.125}, "result_format": "json", "result_type": "full"}'
 cache_timeout: null
-uuid: f7e6eea2-a634-46b1-94c0-ef78a55c6b53
+uuid: a4078bf3-82db-4d60-a847-65a310ee82ab
 version: 1.0.0
-dataset_uuid: f0fe2b36-578e-4174-9602-d65bbadc5717
+dataset_uuid: 7f193d15-3b6b-42cd-8a3a-7908a75a1295

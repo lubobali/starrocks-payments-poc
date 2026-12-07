@@ -5,7 +5,7 @@ slug: my-home
 certified_by: null
 certification_details: null
 published: true
-uuid: d93483ed-bcb7-49ee-a63e-3572e355b1f5
+uuid: 168efc75-8c9d-4109-baeb-7c4623924727
 position:
   DASHBOARD_VERSION_KEY: v2
   ROOT_ID:
@@ -19,7 +19,7 @@ position:
     children:
     - ROW-0
     - ROW-1
-    - ROW-N-BIIDIK5Z
+    - ROW-N-CEGA4ORQ
     parents:
     - ROOT_ID
   HEADER_ID:
@@ -115,14 +115,14 @@ position:
       width: 4
       height: 60
       sliceName: My refunds and chargebacks, last 7 days
-  ROW-N-BIIDIK5Z:
+  ROW-N-CEGA4ORQ:
     children:
-    - CHART-3QWZGGAC
-    - CHART-BVBQAQ74
-    - CHART-8MDASZ86
-    - CHART-X6JL30VT
-    - CHART-JPGLSV54
-    id: ROW-N-BIIDIK5Z
+    - CHART-590L570S
+    - CHART-OFMJ2D48
+    - CHART-VNMYO4G6
+    - CHART-9QQHHA9S
+    - CHART-7I8QLF8K
+    id: ROW-N-CEGA4ORQ
     meta:
       '0': ROOT_ID
       background: BACKGROUND_TRANSPARENT
@@ -130,76 +130,76 @@ position:
     parents:
     - ROOT_ID
     - GRID_ID
-  CHART-3QWZGGAC:
+  CHART-590L570S:
     children: []
-    id: CHART-3QWZGGAC
-    meta:
-      chartId: 24
-      height: 50
-      sliceName: My refunds and chargebacks, last 7 days
-      uuid: 7f880529-8f84-4bc3-af9f-97065f8d1589
-      width: 4
-    type: CHART
-    parents:
-    - ROOT_ID
-    - GRID_ID
-    - ROW-N-BIIDIK5Z
-  CHART-BVBQAQ74:
-    children: []
-    id: CHART-BVBQAQ74
-    meta:
-      chartId: 23
-      height: 50
-      sliceName: My sales this week, by day
-      uuid: f6220fac-8b76-41da-9a19-7ed35c7501f0
-      width: 4
-    type: CHART
-    parents:
-    - ROOT_ID
-    - GRID_ID
-    - ROW-N-BIIDIK5Z
-  CHART-8MDASZ86:
-    children: []
-    id: CHART-8MDASZ86
-    meta:
-      chartId: 22
-      height: 50
-      sliceName: My commission, this month and last
-      uuid: 33b0e5b7-343f-4be2-b74b-813d31c3af87
-      width: 4
-    type: CHART
-    parents:
-    - ROOT_ID
-    - GRID_ID
-    - ROW-N-BIIDIK5Z
-  CHART-X6JL30VT:
-    children: []
-    id: CHART-X6JL30VT
+    id: CHART-590L570S
     meta:
       chartId: 20
       height: 50
       sliceName: Today so far ($)
-      uuid: c839949e-41bc-4f7b-842f-ef5106b3ac12
+      uuid: 5c261818-dccc-455b-bc3b-4e77f10494ba
       width: 4
     type: CHART
     parents:
     - ROOT_ID
     - GRID_ID
-    - ROW-N-BIIDIK5Z
-  CHART-JPGLSV54:
+    - ROW-N-CEGA4ORQ
+  CHART-OFMJ2D48:
     children: []
-    id: CHART-JPGLSV54
+    id: CHART-OFMJ2D48
+    meta:
+      chartId: 24
+      height: 50
+      sliceName: My refunds and chargebacks, last 7 days
+      uuid: 968656fd-a8c9-40f4-ac14-4e9bb8b80952
+      width: 4
+    type: CHART
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-N-CEGA4ORQ
+  CHART-VNMYO4G6:
+    children: []
+    id: CHART-VNMYO4G6
+    meta:
+      chartId: 23
+      height: 50
+      sliceName: My sales this week, by day
+      uuid: cd65e34a-6528-42a0-97b9-9afcd1103b2f
+      width: 4
+    type: CHART
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-N-CEGA4ORQ
+  CHART-9QQHHA9S:
+    children: []
+    id: CHART-9QQHHA9S
+    meta:
+      chartId: 22
+      height: 50
+      sliceName: My commission, this month and last
+      uuid: 3fca2b04-2e9a-4d5a-95d8-6ea3e29835aa
+      width: 4
+    type: CHART
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-N-CEGA4ORQ
+  CHART-7I8QLF8K:
+    children: []
+    id: CHART-7I8QLF8K
     meta:
       chartId: 21
       height: 50
       sliceName: Transactions today
-      uuid: 9d455039-2120-40c8-9ded-76e7e8711e77
+      uuid: 06cd305b-2901-43cd-bd25-08686a2a1f4c
       width: 4
     type: CHART
     parents:
     - ROOT_ID
     - GRID_ID
-    - ROW-N-BIIDIK5Z
+    - ROW-N-CEGA4ORQ
 metadata:
   color_scheme: supersetColors
   refresh_frequency: 300

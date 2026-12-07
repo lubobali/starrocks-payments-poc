@@ -1,4 +1,4 @@
-slice_name: Top 10 merchants by residual, last closed month
+slice_name: Merchants by residual, last closed month
 description: null
 certified_by: null
 certification_details: null
@@ -11,7 +11,7 @@ params:
     clause: WHERE
     sqlExpression: month_start = date_trunc('month', CURRENT_DATE()) - INTERVAL 1
       MONTH
-  row_limit: 10
+  row_limit: 10000
   query_mode: aggregate
   groupby:
   - merchant_id
@@ -28,29 +28,30 @@ params:
   order_desc: true
   table_timestamp_format: '%Y-%m-%d'
   allow_render_html: false
-  include_search: false
+  include_search: true
+  page_length: 20
   show_cell_bars: false
   column_config:
     Residual ($):
       d3NumberFormat: $,.2f
 query_context: '{"datasource": {"id": 1, "type": "table"}, "force": false, "queries":
   [{"filters": [], "extras": {"where": "month_start = date_trunc(''month'', CURRENT_DATE())
-  - INTERVAL 1 MONTH", "having": ""}, "row_limit": 10, "metrics": [{"expressionType":
+  - INTERVAL 1 MONTH", "having": ""}, "row_limit": 10000, "metrics": [{"expressionType":
   "SQL", "label": "Residual ($)", "sqlExpression": "CAST(SUM(residual_cents) AS DECIMAL(38,
   2)) / 100"}], "columns": ["merchant_id", "merchant_name", "processor_name"], "orderby":
   [[{"expressionType": "SQL", "label": "Residual ($)", "sqlExpression": "CAST(SUM(residual_cents)
   AS DECIMAL(38, 2)) / 100"}, false]]}], "form_data": {"datasource": "1__table", "viz_type":
   "table", "adhoc_filters": [{"expressionType": "SQL", "clause": "WHERE", "sqlExpression":
   "month_start = date_trunc(''month'', CURRENT_DATE()) - INTERVAL 1 MONTH"}], "row_limit":
-  10, "query_mode": "aggregate", "groupby": ["merchant_id", "merchant_name", "processor_name"],
+  10000, "query_mode": "aggregate", "groupby": ["merchant_id", "merchant_name", "processor_name"],
   "metrics": [{"expressionType": "SQL", "label": "Residual ($)", "sqlExpression":
   "CAST(SUM(residual_cents) AS DECIMAL(38, 2)) / 100"}], "timeseries_limit_metric":
   {"expressionType": "SQL", "label": "Residual ($)", "sqlExpression": "CAST(SUM(residual_cents)
   AS DECIMAL(38, 2)) / 100"}, "order_desc": true, "table_timestamp_format": "%Y-%m-%d",
-  "allow_render_html": false, "include_search": false, "show_cell_bars": false, "column_config":
-  {"Residual ($)": {"d3NumberFormat": "$,.2f"}}}, "result_format": "json", "result_type":
-  "full"}'
+  "allow_render_html": false, "include_search": true, "page_length": 20, "show_cell_bars":
+  false, "column_config": {"Residual ($)": {"d3NumberFormat": "$,.2f"}}}, "result_format":
+  "json", "result_type": "full"}'
 cache_timeout: null
-uuid: 71a112a5-93c5-426e-a8b0-3062c22d0d02
+uuid: 9fa223da-a8b8-434c-b111-7000b06944be
 version: 1.0.0
-dataset_uuid: 8e587fc7-b0f6-42f9-906f-ed411b52b007
+dataset_uuid: 82ec601f-af81-43dc-9afd-40eb81dd4419
