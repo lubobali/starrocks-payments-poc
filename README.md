@@ -18,7 +18,7 @@ cluster has to be measured again; correctness and security do not depend on size
 
 | # | Criterion | Result | Status | How to check |
 |---|---|---|---|---|
-| 1 | Residual report over 12 months < 1 s | **0.02 s** median, 0.03 s worst (10 runs), from the materialized view. The same report from the raw table: 5.5 s. Today on Postgres: 40 minutes | **met** (laptop, scaled) | `make report-time` |
+| 1 | Residual report over 12 months < 1 s | **0.03 s** median, 0.04 s worst (10 runs), as the finance user through its secure view, which reads the materialized view. The same report from the raw table: 6.2 s. Today on Postgres: 40 minutes | **met** (laptop, scaled) | `make report-time` |
 | 2 | 300 AI agent sessions at once, p95 < 1 s, while live data loads | **0.19 s** p95 per tool call, 0 errors in 10,796 calls, finance reports still under 1 s. Earlier runs (Dec 6): 0.17, 0.72 and 1.88 s | **partly met**: 3 of 4 runs; a stub stands in for Claude; one laptop. 300 in the same second (Dec 6): tool p95 4.9 s, everyone answered | `make load-test`, [benchmark](docs/benchmark-300-agents.md) |
 | 3 | Live data fresh within 5 minutes | **20.2 s** p95 (6.9 s median, 30.7 s worst; 120 of 120 probes seen); no row lost | **met** | `make stream` + `make freshness`, `make stream-check` |
 | 4 | Totals reconcile to the cent against the source | **17 passed, 0 failed**; every merchant-month matches the source to the cent; the statement check finds all 36 planted mistakes, 0 false alarms | **met** | `make reconcile`, `make money-check` |
