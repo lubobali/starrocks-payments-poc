@@ -87,11 +87,24 @@ def finance(api: Superset) -> list[int]:
         (month(r["month_start"]), r["processor_name"]): cents(r["Residual ($)"])
         for r in res["data"]
     }
-    rc, rows = sr(sql_file("sql/reports/residual_12m_finance.sql"), "finance_demo")
+    report = sql_file("sql/reports/residual_12m_finance.sql")
+    # The report names its months (Dec 2025 to Nov 2026); the dashboard shows the last 12 closed
+    # months. Run the same report SQL over the dashboard's window, asked from StarRocks' clock.
+    _, win = sr(
+        "SELECT date_trunc('month', CURRENT_DATE()) - INTERVAL 12 MONTH, "
+        "date_trunc('month', CURRENT_DATE());",
+        "finance_demo",
+    )
+    start, end = (w[:10] for w in win[0])
+    if "'2025-12-01'" not in report or "'2026-12-01'" not in report:
+        raise SystemExit("residual_12m_finance.sql changed its window: update bi_check.py")
+    report = report.replace("'2025-12-01'", f"'{start}'").replace("'2026-12-01'", f"'{end}'")
+    rc, rows = sr(report, "finance_demo")
     want = {(r[0], r[1]): int(r[5]) for r in rows}
     check(
         rc == 0 and got == want and len(want) == 36,
-        f"12-month residual: {len(got)} month x processor cells equal the report to the cent "
+        f"12-month residual {start[:7]} to {end[:7]} (end excluded): {len(got)} month x "
+        "processor cells equal the report to the cent "
         f"(total ${Decimal(sum(want.values())) / 100:,.2f})",
     )
     # 1b. statement exceptions
@@ -132,10 +145,16 @@ def finance(api: Superset) -> list[int]:
         "finance_demo",
     )
     want = {int(r[0]): int(r[1]) for r in rows}
+    rc2, named = sr(
+        "SELECT count(DISTINCT agent_id) FROM pp_secure.sv_fin_earnings WHERE "
+        "agent_name = 'Sofia Okafor';",
+        "finance_demo",
+    )
     check(
-        rc == 0 and got == want and got.get(54) == 42369650,
-        "commission by agent: top 20 per agent id equal the view (agent 54 Sofia $423,696.50, "
-        "not merged with the 2 other agents named Sofia Okafor)",
+        rc == 0 and rc2 == 0 and got == want and 54 in got and int(named[0][0]) > 1,
+        f"commission by agent: top 20 per agent id equal the view (agent 54 Sofia "
+        f"${Decimal(got.get(54, 0)) / 100:,.2f}; {named[0][0] if named else '?'} agents share "
+        "her name and are not added together)",
     )
     return list(ids.values())
 
@@ -158,16 +177,17 @@ def agents() -> tuple[dict, int]:
     check(seen["agent_0054"] != seen["agent_0121"], "Sofia and Zoe get different numbers")
     # 3. cache: Sofia twice (the second from cache), then Zoe
     sofia, zoe = apis["agent_0054"], apis["agent_0121"]
-    cid = charts_by_name(sofia)["Today so far ($)"]
-    data(sofia, cid)
+    cid = charts_by_name(sofia)["My commission, this month and last"]
+    data(sofia, cid, force=True)
     s2, _ = data(sofia, cid)
     z, _ = data(zoe, cid)
     check(s2.get("is_cached") is True, "cache on: Sofia's second load came from the cache")
     check(
-        z["data"] != s2["data"] or z["data"] == [{"Today ($)": None}],
-        f"no shared cache: Zoe right after Sofia got her own (Sofia {s2['data']}, Zoe "
-        f"{z['data']}, Zoe cached={z.get('is_cached')})",
-    )
+        bool(s2["data"]) and bool(z["data"]) and z["data"] != s2["data"]
+        and z.get("cache_key") and z.get("cache_key") != s2.get("cache_key"),
+        f"no shared cache: Zoe and Sofia have different cache keys and different numbers "
+        f"(Sofia {len(s2['data'])} rows, Zoe {len(z['data'])} rows)",
+    )  # fmt: skip
     # 4. agent vs finance objects; CSV; SQL Lab
     status, _ = zoe.raw("GET", "/api/v1/dashboard/month-end-close")
     check(status in (403, 404), f"agent opens the finance dashboard: refused ({status})")
@@ -176,6 +196,9 @@ def agents() -> tuple[dict, int]:
 
 def refusals(fin: Superset, fin_chart_ids: list[int], apis: dict, agent_chart: int) -> None:
     zoe = apis["agent_0121"]
+    db_id = Superset("pp_bi_admin").find("database", "database_name", "PennyPerfect StarRocks")[0][
+        "id"
+    ]
     status, _ = zoe.raw("GET", f"/api/v1/chart/{fin_chart_ids[0]}/data/")
     check(status in (403, 404), f"agent reads a finance chart's data: refused ({status})")
     for who, api, cid in (("finance", fin, fin_chart_ids[0]), ("agent", zoe, agent_chart)):
@@ -184,9 +207,9 @@ def refusals(fin: Superset, fin_chart_ids: list[int], apis: dict, agent_chart: i
         status, _ = api.raw(
             "POST",
             "/api/v1/sqllab/execute/",
-            {"database_id": 1, "sql": "SELECT 1", "runAsync": False},
+            {"database_id": db_id, "sql": "SELECT 1", "runAsync": False},
         )
-        check(status in (401, 403, 404), f"{who}: SQL Lab refused ({status})")
+        check(status in (401, 403), f"{who}: SQL Lab refused ({status}, database {db_id})")
     # 5. StarRocks itself
     rc, _ = sr("SELECT count(*) FROM pp_secure.sv_fin_earnings;", "pp_bi")
     check(rc != 0, "StarRocks: pp_bi alone is refused the finance view")
@@ -233,6 +256,11 @@ def audit(since: str) -> None:
     check(
         {f"'{p}'@'%'" for p in PEOPLE} <= people,
         "audit: dashboard queries ran as finance_demo, agent_0054 and agent_0121",
+    )
+    agent_groups = {r[1] for r in rows if r[0].startswith("'agent_")}
+    check(
+        agent_groups == {"rg_agents"},
+        f"audit: agents' dashboard queries ran in resource group {sorted(agent_groups)}",
     )
     # As itself pp_bi only sets up connections (SET NAMES, server variables, SHOW CATALOGS):
     # it must never read a view. Refused attempts (state ERR, this script's own tests) don't count.

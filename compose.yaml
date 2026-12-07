@@ -60,7 +60,9 @@ services:
     build: ./superset
     image: pennyperfect-superset:6.1.0
     container_name: pennyperfect-superset
-    env_file: .secrets/superset.env
+    env_file:
+      - path: .secrets/superset.env
+        required: false  # make up works before make bi-up has written it
     environment:
       SERVER_WORKER_AMOUNT: "2"
     ports:

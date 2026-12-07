@@ -54,7 +54,8 @@ STAFF = {
     "pp_bi_admin": "pp_bi_modeler",  # Superset's admin login: builds dashboards (sql/18_bi.sql)
 }
 # Who Superset may run as: the people with a dashboard login (card 9.3), plus every agent.
-BI_TARGETS = ("finance_demo", "finance_admin_demo", "pp_bi_admin")
+# Never finance_admin_demo: it reads bank details, and no dashboard needs them (AI review, PR 52).
+BI_TARGETS = ("finance_demo", "pp_bi_admin")
 AGENT_PROPS = '"max_user_connections" = "10", "session.query_timeout" = "30"'
 NAME = re.compile(r"^[a-z][a-z0-9_]{2,63}$")
 

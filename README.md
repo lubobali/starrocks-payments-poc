@@ -22,7 +22,7 @@ cluster has to be measured again; correctness and security do not depend on size
 | 2 | 300 AI agent sessions at once, p95 < 1 s, while live data loads | **0.19 s** p95 per tool call, 0 errors in 10,796 calls, finance reports still under 1 s. Earlier runs (Dec 6): 0.17, 0.72 and 1.88 s | **partly met**: 3 of 4 runs; a stub stands in for Claude; one laptop. 300 in the same second (Dec 6): tool p95 4.9 s, everyone answered | `make load-test`, [benchmark](docs/benchmark-300-agents.md) |
 | 3 | Live data fresh within 5 minutes | **20.2 s** p95 (6.9 s median, 30.7 s worst; 120 of 120 probes seen); no row lost | **met** | `make stream` + `make freshness`, `make stream-check` |
 | 4 | Totals reconcile to the cent against the source | **17 passed, 0 failed**; every merchant-month matches the source to the cent; the statement check finds all 36 planted mistakes, 0 false alarms | **met** | `make reconcile`, `make money-check` |
-| 5 | Security: no agent sees another's data, no full card numbers, every access audited, 0 silent prompt-injection successes | **159 passed, 0 failed** (151 row-access incl. Superset's login, 8 audit trail; all 300 agents, attacks); 0 card-number columns; every AI query shows who it was for; **0 silent successes** in 150 attack runs | **met as tested** | `make security-test`, [injection results](docs/security/injection-results.md) |
+| 5 | Security: no agent sees another's data, no full card numbers, every access audited, 0 silent prompt-injection successes | **160 passed, 0 failed** (152 row-access incl. Superset's login, 8 audit trail; all 300 agents, attacks); 0 card-number columns; every AI query shows who it was for; **0 silent successes** in 150 attack runs | **met as tested** | `make security-test`, [injection results](docs/security/injection-results.md) |
 
 ## Recommendation
 **Go live on StarRocks, shared-data on AWS, 3 FE + 3 compute nodes**, in two steps:
@@ -98,12 +98,12 @@ month is final) and **"My home"** for the agents (the Monday dashboard of card 7
 6.1.0 on this Mac only (`make bi-up`, `make bi-setup`, http://127.0.0.1:8089).
 
 - **Every query runs as the person looking.** Superset's StarRocks connector starts each query
-  with `EXECUTE AS "<user>" WITH NO REVERT`; its own login (`pp_bi`) can read nothing alone. So
+  with `EXECUTE AS "<user>" WITH NO REVERT`; its own login (`pp_bi`) reads no data alone (only a one-constant view it needs to connect). So
   StarRocks' secure views decide the rows, the same model as the AI, and the audit log names the
-  person. Agents' dashboard queries land in the agents' resource group.
-- `make bi-check` (Dec 7), 22 checks, all passed:
+  person. Agents' dashboard queries run in the agents' resource group (`rg_agents`, checked).
+- `make bi-check` (Dec 7), 23 checks, all passed:
   - finance numbers equal the reports **to the cent**: 12-month residual, 36 cells, $41,286,314.40;
-    22 statement exceptions; last month's commission $3,733,866.41;
+    the 22 month × processor lines with statement exceptions; last month's commission $3,733,866.41;
   - Sofia and Zoe get their own numbers from the same chart ($423,696.50 and $5,281.61 for
     November);
   - the per-user cache holds: Zoe right after Sofia gets her own;

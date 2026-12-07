@@ -88,7 +88,7 @@ def probe(browser, admin_pw: str) -> bool:
         ran = page.evaluate("() => window.__pp_xss")
         imgs = page.locator("img[src='x']").count()
         shown = page.locator("text=<b>Bold</b>").count() > 0
-        ok = ran is None and imgs == 0
+        ok = ran is None and imgs == 0 and shown
         print(
             ("ok   " if ok else "FAIL ") + f"HTML probe: script ran={ran}, <img> found={imgs}, "
             f"HTML shown as text={shown}"

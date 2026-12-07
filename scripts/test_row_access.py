@@ -497,7 +497,8 @@ def test_bi() -> None:
     ok, out = run(bi, 'EXECUTE AS "finance_demo" WITH NO REVERT; '
                       "SELECT count(*) FROM pp_secure.sv_fin_merchant_bank")  # fmt: skip
     check(not ok, "pp_bi as finance_demo is refused the bank-details view")
-    for who in ["pp_dba", "pp_loader", "root", "pp_mcp_gateway", "security_auditor_demo"]:
+    for who in ["finance_admin_demo", "pp_dba", "pp_loader", "root", "pp_mcp_gateway",
+                "security_auditor_demo"]:  # fmt: skip
         ok, out = run(bi, f"EXECUTE AS {who} WITH NO REVERT")
         check(not ok, f"pp_bi cannot become {who}")
     ok, out = run("pp_bi_admin", "SELECT count(*) FROM pp_secure.sv_my_earnings")

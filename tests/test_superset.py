@@ -123,7 +123,8 @@ def test_database_connection_is_impersonating_and_read_only():
 
 def test_compose_and_image_are_pinned_and_local():
     svc = yaml.safe_load((ROOT / "compose.yaml").read_text())["services"]["superset"]
-    assert svc["profiles"] == ["bi"] and svc["env_file"] == ".secrets/superset.env"
+    assert svc["profiles"] == ["bi"]
+    assert svc["env_file"] == [{"path": ".secrets/superset.env", "required": False}]
     assert svc["ports"] == ["127.0.0.1:8089:8088"]
     assert "environment" not in svc or not any(
         "SECRET" in k or "PASSWORD" in k for k in svc["environment"]
@@ -150,7 +151,7 @@ def test_bi_login_has_no_role(monkeypatch):
 
     assert create_users.STAFF["pp_bi"] is None
     assert create_users.STAFF["pp_bi_admin"] == "pp_bi_modeler"
-    assert set(create_users.BI_TARGETS) == {"finance_demo", "finance_admin_demo", "pp_bi_admin"}
+    assert set(create_users.BI_TARGETS) == {"finance_demo", "pp_bi_admin"}  # no bank-details user
 
 
 def test_secrets_are_private_and_never_printed(tmp_path, monkeypatch, capsys):
