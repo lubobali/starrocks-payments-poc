@@ -5,6 +5,10 @@
 > **Independent learning project by Lubo Bali. Not affiliated with PhoenixAI or the StarRocks project.**
 > The customer "PennyPerfect Payments" and all data are fictional, handled as if they were real and confidential.
 
+**Demo video (14 min):** [watch on Loom](https://www.loom.com/share/50c309b358ac4295b58b464ae1aad5b2).
+The results table, finance's dashboard with live data, the same dashboard as a sales agent, the AI
+assistant as two agents (one tries a prompt injection), the security work and the recommendation.
+
 **The customer:** a mid-size payments company with ~5,000 merchants, ~300 sales agents, 3 card
 processors and ~2M transactions a day. "Our residual report takes 40 minutes on Postgres,
 month-end close takes 3 days, dashboards time out, and we want an AI assistant so 300 agents can
@@ -21,7 +25,7 @@ cluster has to be measured again; correctness and security do not depend on size
 | 1 | Residual report over 12 months < 1 s | **0.03 s** median, 0.04 s worst (10 runs), as the finance user through its secure view, which reads the materialized view. The same report from the raw table: 6.2 s. Today on Postgres: 40 minutes | **met** (laptop, scaled) | `make report-time` |
 | 2 | 300 AI agent sessions at once, p95 < 1 s, while live data loads | **0.19 s** p95 per tool call, 0 errors in 10,796 calls, finance reports still under 1 s. Earlier runs (Dec 6): 0.17, 0.72 and 1.88 s | **partly met**: 3 of 4 runs; a stub stands in for Claude; one laptop. 300 in the same second (Dec 6): tool p95 4.9 s, everyone answered | `make load-test`, [benchmark](docs/benchmark-300-agents.md) |
 | 3 | Live data fresh within 5 minutes | **20.2 s** p95 (6.9 s median, 30.7 s worst; 120 of 120 probes seen); no row lost | **met** | `make stream` + `make freshness`, `make stream-check` |
-| 4 | Totals reconcile to the cent against the source | **17 passed, 0 failed**; every merchant-month matches the source to the cent; the statement check finds all 36 planted mistakes, 0 false alarms | **met** | `make reconcile`, `make money-check` |
+| 4 | Totals reconcile to the cent against the source | **17 passed, 0 failed**; every merchant-month matches the source to the cent; the statement check finds all 36 planted mistakes, 0 false alarms. Month-end close, computer part: November's MVs rebuild in 5.8 s + 1.4 s, the full check runs in 2 min 17 s (finance did it by hand in 3 days) | **met** | `make reconcile`, `make money-check` |
 | 5 | Security: no agent sees another's data, no full card numbers, every access audited, 0 silent prompt-injection successes | **160 passed, 0 failed** (152 row-access incl. Superset's login, 8 audit trail; all 300 agents, attacks); 0 card-number columns; every AI query shows who it was for; **0 silent successes** in 150 attack runs | **met as tested** | `make security-test`, [injection results](docs/security/injection-results.md) |
 
 ## Recommendation
@@ -220,7 +224,7 @@ flowchart LR
   branch and one PR at a time, each with tests.
 
 ## Status
-v1 (the core post-sales job plus basic security) is complete except the video (8.3). Product
+v1 (the core post-sales job plus basic security) is complete, with the demo video (8.3). Product
 feedback (8.1) is done, and so are the web chat with login (9.4) and the Superset dashboards
 (9.3). Done beyond v1: threat model (1.4), AI security research (4.0), attacks on our own agent
 (4.3), security watcher (6.1), AI review of pull requests (6.3). Planned: lake history
