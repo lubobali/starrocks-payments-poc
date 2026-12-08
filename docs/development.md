@@ -4,6 +4,43 @@
 > go-live report. Nothing was removed. Commands assume the repo root. Counts here (tests,
 > threats, rows) are from the card that wrote each section; today's numbers are in the README.
 
+## Rebuild the whole demo yourself (295M transactions)
+Everything in the video and the README can be rebuilt from this repo. The data is not stored here
+(7.4 GB of files): the generator makes it, and with seed 42 it makes the same rows every time
+(checked Dec 7, 2026: a second run gave the same 130,843,082 transactions and the same totals per
+month, to the cent). So Sofia's November commission comes out at $423,696.50 again.
+
+**Computer:** what we used is an Apple M1 Pro (10 cores) with **8 GB of memory for Docker**. Plan for
+a 16 GB machine or more, about **40 GB of free disk** (7.4 GB of generated files, 26 GB inside
+StarRocks, plus Docker images and logs), Docker, [uv](https://docs.astral.sh/uv/), and an Anthropic
+API key in `.env` for the AI chat only. Everything else runs without an API key.
+
+```bash
+uv sync
+cp .env.example .env          # put ANTHROPIC_API_KEY in it (only the chat needs it)
+make up                       # StarRocks 4.1.8 in Docker; first start sets a strong root password
+make schema                   # database, tables, money MVs, secure views, roles
+make data-full                # Oct-Nov 2026: 130.8M transactions, about 2.5 min
+make load SET=full            # load and verify to the cent
+make data-history             # Dec 2025-Sep 2026 at 25% volume: 162.9M transactions, about 2.7 min
+make load-append SET=history
+make schema                   # again, so the MVs cover all 12 months
+make security                 # one user per agent and staff, limits, audit log, SQL blacklist
+make statements               # processor statements with 36 planted mistakes
+make stream-start             # Redpanda topic and Routine Load job (live data)
+make ai-log-start             # the AI call log (every question and tool call, for audit)
+make bi-up && make bi-setup   # Superset on http://127.0.0.1:8089, logins in .secrets/
+make web-logins               # web chat logins in .secrets/ (no password printed)
+make web                      # web chat on http://127.0.0.1:8088 (own terminal)
+```
+
+Then check it: `make reconcile` (17 checks to the cent), `make security-test`, `make report-time`.
+For live numbers on the dashboards, run `make stream DURATION=900` while you look. Passwords are
+made fresh on your machine and never printed; read them from the files in `.secrets/`.
+
+Smaller computer? `make data-sample` and `make load SET=sample` give 10 merchants in about a
+minute: good for trying the tools, but the numbers will not match the video.
+
 ## Development setup
 Needs [uv](https://docs.astral.sh/uv/), [prek](https://prek.j178.dev/) and [gitleaks](https://github.com/gitleaks/gitleaks).
 

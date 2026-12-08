@@ -1,5 +1,5 @@
 # PennyPerfect StarRocks: local stand-in for the customer's own cloud account.
-.PHONY: up down status sql lockdown version data-sample data-day schema security security-test load load-append data-history stream-start stream stream-check freshness money-check report statements reconcile threat-model tools-check eval eval-sweep ai-log-start ai-log-check ask demo recheck-numbers attacks attack-restore load-test watch watch-list watch-close watch-test watch-demo health health-test report-time feedback-repro web-logins web web-check bi-up bi-setup bi-check bi-screens bi-down
+.PHONY: up down status sql lockdown version data-sample data-full data-day schema security security-test load load-append data-history stream-start stream stream-check freshness money-check report statements reconcile threat-model tools-check eval eval-sweep ai-log-start ai-log-check ask demo recheck-numbers attacks attack-restore load-test watch watch-list watch-close watch-test watch-demo health health-test report-time feedback-repro web-logins web web-check bi-up bi-setup bi-check bi-screens bi-down
 
 up:        ## start StarRocks (first start also locks it down) and wait until FE and BE are alive
 	scripts/up.sh
@@ -25,6 +25,9 @@ version:   ## print the StarRocks version
 data-sample:  ## small data set for tests and hand checks: 10 merchants, Oct-Nov 2026
 	uv run python -m generator.cli --merchants 10 --agents 3 --start 2026-10-01 --days 61 --per-merchant-day 20 --seed 7 --out data/sample
 
+data-full:    ## Oct-Nov 2026 at full volume, the demo's main set: 130.8M transactions, ~2.5 min, 3.2 GB (seed 42)
+	uv run python -m generator.cli --merchants 5000 --agents 300 --start 2026-10-01 --days 61 \
+	  --per-merchant-day 400 --seed 42 --statement-errors 12 --out data/full
 data-day:     ## one full day at real size: 5,000 merchants, ~2M transactions
 	uv run python -m generator.cli --merchants 5000 --agents 300 --start 2026-10-01 --days 1 --out data/day
 
