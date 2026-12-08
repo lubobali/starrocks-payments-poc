@@ -213,6 +213,8 @@ flowchart LR
 ```
 
 ## How it's built
+- [Rebuild the whole demo yourself](docs/development.md#rebuild-the-whole-demo-yourself-295m-transactions):
+  the same 295M transactions from the generator (seed 42), the computer it needs, the commands in order.
 - [Building and running it](docs/development.md): setup, data, loads, MVs, reconciliation, stream,
   roles, AI agent, benchmarks, support ticket, health check, watcher.
 - Onboarding: [sales handoff](docs/onboarding/handoff.md) (profile, criteria, deployment
