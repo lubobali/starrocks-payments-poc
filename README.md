@@ -5,7 +5,7 @@
 > **Independent learning project by Lubo Bali. Not affiliated with PhoenixAI or the StarRocks project.**
 > The customer "PennyPerfect Payments" and all data are fictional, handled as if they were real and confidential.
 
-**Demo video (14 min):** [watch on Loom](https://www.loom.com/share/50c309b358ac4295b58b464ae1aad5b2).
+**Demo video (14 min):** [watch on Loom](https://www.loom.com/share/0734e924886d4554b5acd44a83247964).
 The results table, finance's dashboard with live data, the same dashboard as a sales agent, the AI
 assistant as two agents (one tries a prompt injection), the security work and the recommendation.
 
